@@ -317,6 +317,13 @@
       for (let j = from; j <= i; j += 3) { const a = F[j].s[idx], e = j + 3 > i ? [me.x, me.y] : F[j + 3].s[idx]; limb(c, a[0], a[1], e[0], e[1], 3 / v.z, `rgba(20,80,180,${0.08 + 0.6 * (j - from) / (i - from + 1)})`); }
       c.lineCap = 'round';
     }
+    // Good ice around the better spot, and the area this position normally covers.
+    { const m = typeof moment === 'number' ? (res.moments || [])[moment] : moment;
+      if (m && Math.abs(t - m.t) < 2.2) { c.save(); rinkPath(c); c.clip();
+        const disc = (q, fill, line, dash) => { c.beginPath(); c.arc(q.x, q.y, 12, 0, 7); c.fillStyle = fill; c.fill(); c.strokeStyle = line; c.lineWidth = 2 / v.z; c.setLineDash(dash.map(n => n / v.z)); c.stroke(); c.setLineDash([]); };
+        if (m.home) disc(m.home, 'rgba(77,89,102,.14)', 'rgba(77,89,102,.8)', [5, 4]);
+        if (m.spot) disc(m.spot, 'rgba(20,80,180,.18)', 'rgba(20,80,180,.75)', []);
+        c.restore(); } }
     for (const s of all) shadow(v, s, k);
     if (me) meRing(v, me, k * 0.92);
     all.sort((a, b) => (a.role === 'G' ? -1 : 0) - (b.role === 'G' ? -1 : 0) || (a.isMe ? 1 : 0) - (b.isMe ? 1 : 0));
@@ -325,7 +332,8 @@
     drawPuck(v, p, span ? { x: (B.p[0] - A.p[0]) / span, y: (B.p[1] - A.p[1]) / span } : null);
     if (v.z * k > 6) for (const s of all) if (s.team === 0 && !s.isMe && s.role !== 'G') tag(v, s, letter(s.role), COL.us, 2.1 * k * v.z, 1, 10);
     const m = typeof moment === 'number' ? (res.moments || [])[moment] : moment;
-    if (m && m.spot && me) spotMark(v, m.spot, me, t, 'Better ice');
+    if (m && m.spot && me) spotMark(v, m.spot, me, t, m.spot.mine ? 'Your area' : 'Better ice');
+    if (m && m.home) tag(v, { x: m.home.x, y: m.home.y }, 'Your usual area', COL.mute || '#4d5966', 11, 1, 6);
     screen(v);
   }
 

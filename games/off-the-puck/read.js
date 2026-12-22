@@ -58,7 +58,7 @@
       if (isD(me)) q *= lerp(1, 0.45, clamp((p.x - c.pk.x + 5) / 30, 0, 1)); // D stay behind the play
       if (crowd < 12) q *= lerp(0.55, 1, clamp((crowd - 4) / 8, 0, 1));
       if (offside) q *= 0.25;
-      return { q, d, open: o.lane * lerp(0.4, 1, o.space), lane: o.lane, space: o.space, support, crowd, netFront, high, offside, near, helper: c.rank < 2 };
+      return { q, d, danger: o.danger, open: o.lane * lerp(0.4, 1, o.space), lane: o.lane, space: o.space, support, crowd, netFront, high, offside, near, helper: c.rank < 2 };
     }
     const goal = dist(c.from, c.net) - dist(p, c.net);         // ft I am closer to our net than the puck is
     const home = clamp((goal + 6) / 12, 0, 1);
@@ -76,7 +76,7 @@
       const inLane = fall(segD(p, c.from, k.f), 4, 13), tight = fall(dist(p, k.f), 8, 26);
       const side = clamp((dist(k.f, c.net) - dist(p, c.net) + 5) / 7, 0, 1);
       const q = (0.45 * inLane + 0.55 * tight) * lerp(0.35, 1, side) * lerp(0.55, 1, clamp(k.w / 0.75, 0, 1)) * (k.taken ? 0.6 : 1);
-      if (!best || q > best.q) best = { q, inLane, tight, side, f: k.f, gap: dist(p, k.f), w: k.w };
+      if (!best || q > best.q) best = { q, inLane, tight, side, taken: k.taken, f: k.f, gap: dist(p, k.f), w: k.w };
     }
     // Filling the middle between puck and net is sound for anyone who isn't first.
     const slot = fall(segD(p, c.from, c.net), 6, 20) * fall(dist(p, { x: -72, y: 0 }), 20, 60) * 0.65;
@@ -88,7 +88,8 @@
   function sample(G, tr, mode) {
     const me = G.me, c = context(G, mode), sp = Math.hypot(me.vx, me.vy);
     let tgt = null;
-    if (root.AI && root.AI.target) { const g = root.AI.target(G, me); if (g && isFinite(g.x) && isFinite(g.y)) tgt = c.tgt = { x: g.x, y: g.y, why: g.why || '', tip: g.tip || '', reason: g.reason || '' }; }
+    if (root.AI && root.AI.target) { const g = root.AI.target(G, me); if (g && isFinite(g.x) && isFinite(g.y)) tgt = c.tgt = { x: g.x, y: g.y, why: g.why || '', tip: g.tip || '', reason: g.reason || '', hard: g.hard, job: !!g.job }; }
+    const post = root.AI && root.AI.post ? root.AI.post(G) : null;
     const here = rate(G, c, me), soon = rate(G, c, C.inside({ x: me.x + me.vx * 0.5, y: me.y + me.vy * 0.5 }));
     let best = { x: me.x, y: me.y, q: here.q };
     for (const r of [9, 18, 28]) for (let a = 0; a < 8; a++) {
@@ -97,10 +98,12 @@
     }
     const rel = clamp(Math.max(here.q, soon.q) / Math.max(best.q, 0.4), 0, 1);
     const aim = tgt || best, far = dist(me, aim);
-    const prox = fall(far, 6, 32), head = far > 1 ? (me.vx * (aim.x - me.x) + me.vy * (aim.y - me.y)) / far : 0;
+    // Anywhere within about 12 ft of the spot is as good as the spot. When the job is a switch, staying home is nearly as good.
+    const own = post && post.home && tgt && tgt.job && (post.kind === 'switch' || post.kind === 'rotate') ? 0.95 * fall(dist(me, post.home), 12, 38) : 0;
+    const prox = Math.max(fall(far, 12, 38), own), head = far > 1 ? (me.vx * (aim.x - me.x) + me.vy * (aim.y - me.y)) / far : 0;
     const going = far > 5 ? clamp(head / 15, 0, 1) : 1;        // on the way there counts
-    const v = value(rel, prox, going, here, tgt);
-    return { t: G.t, mode, v, rel, prox, going, far, sp, here, best, tgt, x: me.x, y: me.y, px: c.pk.x, py: c.pk.y,
+    const v = value(rel, prox, going, here, tgt), there = v < 0.65 && tgt ? rate(G, c, tgt) : null;
+    return { post, there, role: me.role, t: G.t, mode, v, rel, prox, going, far, sp, here, best, tgt, x: me.x, y: me.y, px: c.pk.x, py: c.pk.y,
       who: mode === 'open' && G.puck.owner ? C.byId(G, G.puck.owner).role : null, mate: c.firstMate && c.firstMate.role };
   }
   function value(rel, prox, going, here, tgt) {
@@ -115,8 +118,11 @@
   function reason(s) {
     const h = s.here, ok = s.v >= 0.6;
     const go = !s.tgt || Math.hypot(s.tgt.x - s.px, s.tgt.y - s.py) < h.d; // is the sound job really to go at the puck?
+    // Well away from the area this job covers: that is the point, more than the distance to the puck.
+    const away = !ok && s.tgt && s.tgt.job && s.far > 35 && Math.hypot(s.tgt.x - s.px, s.tgt.y - s.py) > 35;
     if (s.mode === 'open') {
       if (h.offside) return 'offside';
+      if (away) return 'away';
       if (ok) return h.netFront ? 'netfront' : h.high ? 'high' : h.open > 0.55 && h.d > 13 && h.d < 60 ? 'option' : s.going > 0.6 && s.far > 8 ? 'moving' : 'place';
       if (h.crowd < 11) return 'crowd';
       if (h.d < (h.near ? 7 : 12)) return 'ontop';
@@ -134,9 +140,9 @@
       return s.sp < 5 ? 'watch' : 'loosecheck';
     }
     if (ok) return h.first ? 'race' : 'backup';
-    return h.first ? (go ? 'late' : 'spot') : h.d < 12 ? 'pile' : 'faraway';
+    return h.first ? (go ? 'late' : 'spot') : h.d < 12 ? 'pile' : away || s.tgt && s.tgt.job ? 'away' : 'faraway';
   }
-  const TIP = { offside: 'Wait for the puck', netfront: 'Good. Stick down at the net', high: 'Good. Stay high', option: 'Good. You are open', moving: 'Good. Keep skating', place: 'Good spot',
+  const TIP = { away: 'Get back to your area', offside: 'Wait for the puck', netfront: 'Good. Stick down at the net', high: 'Good. Stay high', option: 'Good. You are open', moving: 'Good. Keep skating', place: 'Good spot',
     crowd: 'Give your teammate room', ontop: 'Give the puck some room', far: 'Get closer to the puck', hidden: 'Step out from behind him', tight: 'Lose your man', still: 'Move your feet', spot: 'Find better ice',
     press: 'Good. Stay on him', closing: 'Good. Keep closing', check: 'Good. Stay with your man', lane: 'Good. Pass is closed', back: 'Good. Keep coming back', home: 'Good. Stay on the net side',
     chase: 'He has help. Find someone', angle: 'Get between him and net', gap: 'You are closest. Go', behind: 'Get back toward your net', wrongside: 'Get on the net side', watch: 'Pick up a man', loosecheck: 'Get closer to a man',
@@ -149,10 +155,11 @@
   };
   function words(s, r) {
     const h = s.here, k = h.check, who = s.who ? NAME[s.who] : 'the puck', D = ft(h.d), way = s.tgt && s.tgt.why && s.far > 8 ? s.tgt.why : '';
-    const say = (title, fact, fix) => ({ title, text: fact + ' ' + (way ? way + (s.tgt.reason ? ' ' + s.tgt.reason : '') : fix || '') });
+    const say = (title, fact, fix) => ({ title, text: fact, go: way || fix || '' });
     const yes = (title, text) => ({ title, text });
     switch (r) {
       case 'offside': return say('Early at the blue line', 'You were over the blue line before the puck.', 'Curl along the line and go in with the puck.');
+      case 'away': return say('Away from your area', `You were about ${ft(s.far)} ft from where your job was` + (s.mode === 'loose' ? ' while a teammate went for the puck.' : ' while your team had the puck.'), 'Get back to your area.');
       case 'crowd': return say('Two players, one spot', `A teammate was only about ${ft(h.crowd)} ft from you, so one defender could cover you both.`, 'Slide to open ice.');
       case 'ontop': return say('Too close to the puck', `You were about ${D} ft from ${who}, which brings your defender to the puck too.`, 'Leave enough room for a pass.');
       case 'far': return say('Too far to help', `You were about ${D} ft from ${who}` + (h.near ? `, with a defender close to ${s.who ? 'them' : 'it'}.` : '.'), 'Come close enough for a firm, easy pass.');
@@ -185,6 +192,47 @@
       default: return say('Far from the loose puck', `A teammate was going for the puck and you were about ${D} ft away.`, 'Come within a pass of him.');
     }
   }
+  // What the better spot gives you over where you were, what it costs, and how it fits your position.
+  const list = a => a.length > 1 ? a.slice(0, 2).join(', and ') : a[0];
+  function explain(s, w) {
+    const h = s.here, t = s.there, out = [], P = s.post, T = s.tgt; if (!T) return out;
+    if (w.go) out.push({ label: 'Better', text: w.go });
+    if (t) {
+      const g = [], l = [], a = h.check, b = t.check;
+      if (s.mode === 'open') {
+        if (h.offside && !t.offside) g.push('you stay onside');
+        if (h.lane < 0.5 && t.lane > 0.6) g.push('a clear path for the pass');
+        if (t.space - h.space > 0.25) g.push('more room before a defender gets to you');
+        if (h.d > 45 && t.d < h.d - 12) g.push(`a shorter pass, about ${ft(t.d)} ft instead of ${ft(h.d)}`);
+        if (t.high && !h.high) g.push('a forward stays high if the puck turns over');
+        if (t.danger - h.danger > 0.15) g.push('a better place to score from');
+        if (h.crowd < 12 && t.crowd > 16) g.push('one defender can no longer cover two of you');
+        if (h.lane > 0.6 && t.lane < 0.45) l.push('the pass to you is harder there at first');
+        else if (h.space - t.space > 0.3) l.push('you have less room there');
+      } else if (s.mode === 'cover') {
+        if (h.home < 0.5 && t.home > 0.6) g.push('you are between the puck and your net');
+        if (t.first) { if (t.d < h.d - 8) g.push('you are close enough to take away his time'); }
+        else {
+          if (b && b.tight - (a ? a.tight : 0) > 0.25) g.push(`you are about ${ft(b.gap)} ft from a man you can cover`);
+          if (b && b.inLane - (a ? a.inLane : 0) > 0.3) g.push('your stick can reach the pass to him');
+          if (b && a && b.side - a.side > 0.3) g.push('you are on the net side of your man');
+          if (a && a.tight > 0.6 && b && b.f !== a.f && b.tight < 0.9) l.push('you leave the man nearest you' + (a.taken ? ', but a teammate has him' : ''));
+        }
+      } else if (t.d < h.d - 8) { if (t.first) g.push('you get there first'); else if (t.d < 45) g.push('you are close enough to help'); }
+      if (g.length) out.push({ label: 'You gain', text: cap(list(g)) + '.' + (T.reason && g.length < 2 ? ' ' + T.reason : '') });
+      else if (T.reason) out.push({ label: 'Why', text: T.reason });
+      if (l.length) out.push({ label: 'You give up', text: cap(l[0]) + '.' });
+    }
+    const k = kindOf(s), me = s.role === 'C' ? 'center' : NAME[s.role].slice(5), who = P && P.by && P.byD < 30 ? cap(NAME[P.by]) : '';
+    out.push({ label: 'Your position', text: k === 'puck' ? `This takes you out of position, because the puck was yours to get. Go back to your area right after.`
+      : k === 'help' ? 'Second man in helps from the net side, then goes back to position.'
+      : k === 'first' ? `You were the closest, so pressuring the puck was your job.${who ? ` ${who} fills your usual area.` : ''}`
+      : k === 'switch' ? (who ? `This is a switch. ${who} is covering your usual area, so you take the open job. Staying home also scores well.` : 'This is a switch. Staying in your usual area also scores well.')
+      : k === 'rotate' ? `Forwards share these jobs by who gets there first, so this one can fall to any of you.${P.home ? ' Staying in your usual area also scores well.' : ''}`
+      : `This is your area as the ${me}${s.far > 14 ? `, and you were about ${ft(s.far)} ft from it` : ''}. Anywhere inside the circle scores well.` });
+    return out;
+  }
+  const kindOf = s => !s.tgt || !s.post ? 'home' : s.tgt.hard ? 'puck' : !s.tgt.job ? 'help' : s.post.kind;
   const cap = s => s[0].toUpperCase() + s.slice(1);
 
   /* ---- live tracking ---- */
@@ -215,7 +263,7 @@
         tr.S.push(s); tr.goalV = s.v;
       }
       // For a general nudge, say what this job calls for instead.
-      const s = tr.S[tr.S.length - 1], tip = mode !== 'puck' && ['spot', 'still', 'far', 'watch', 'loosecheck', 'behind', 'gap'].includes(r) && s.tgt && s.tgt.tip || TIP[r];
+      const s = tr.S[tr.S.length - 1], tip = mode !== 'puck' && ['spot', 'still', 'far', 'away', 'watch', 'loosecheck', 'behind', 'gap'].includes(r) && s.tgt && s.tgt.tip || TIP[r];
       if (tip !== live.tip && G.t - tr.tipT >= 2.5 && (r === tr.lastR || !live.tip)) { live.tip = tip; tr.tipT = G.t; }
       tr.lastR = r;
     }
@@ -231,7 +279,7 @@
       const l = runs[runs.length - 1];
       if (l && l.r === s.r && s.t - l.b < 0.5 && s.t - l.a < 4) { l.b = s.t; l.S.push(s); } else runs.push({ r: s.r, a: s.t, b: s.t, S: [s] });
     }
-    for (const e of runs) { e.v = avg(e.S, s => s.v); e.len = e.b - e.a + HZ; e.good = e.v >= 0.6; e.w = (e.good ? e.v - 0.4 : 0.75 - e.v) * Math.min(1.5, e.len); }
+    for (const e of runs) { e.v = avg(e.S, s => s.v); e.len = e.b - e.a + HZ; e.good = e.v >= 0.6; e.w = (e.good ? e.v - 0.4 : 0.75 - e.v) * Math.min(1.5, e.len) * (!e.good && avg(e.S, s => s.far) > 45 ? 0.5 : 1); }
     runs.sort((a, b) => b.w - a.w);
     const out = [], want = Math.min(4, Math.max(2, Math.round(G.t / 5)));
     const take = (e, gap) => { if (e && !out.includes(e) && !out.some(o => o.r === e.r || Math.abs(mid(o).t - mid(e).t) < gap)) out.push(e); };
@@ -243,8 +291,11 @@
     for (const e of runs) if (out.length < 2) take(e, 0.5);
     for (const e of runs) if (out.length < 2 && !out.includes(e) && Math.abs(mid(out[0]).t - mid(e).t) > 1) out.push(e); // very short or very steady shift
     return out.sort((a, b) => mid(a).t - mid(b).t).map(e => {
-      const s = mid(e), w = words(s, e.r), spot = s.tgt && s.far > 8 ? s.tgt : s.best;
-      return { t: r2(s.t), good: e.good, title: w.title, text: w.text.trim(), spot: e.good || dist(spot, s) < 5 ? null : { x: r2(spot.x), y: r2(spot.y) } };
+      const s = mid(e), w = words(s, e.r), spot = s.tgt || s.best, k = kindOf(s), D = dist(spot, s);
+      if (e.good || D < 5) return { t: r2(s.t), good: e.good, title: w.title, text: w.text.trim(), why: e.good ? [] : explain(s, w), spot: null };
+      // Also show the usual area if the job is somewhere else.
+      const H = k !== 'home' && s.post && s.post.home;
+      return { t: r2(s.t), good: false, title: w.title, text: w.text.trim(), why: explain(s, w), spot: { x: r2(spot.x), y: r2(spot.y), mine: k === 'home' }, home: H && dist(H, spot) > 14 ? { x: r2(H.x), y: r2(H.y) } : null };
     });
   }
   function finish(tr, G) {

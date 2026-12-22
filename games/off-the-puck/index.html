@@ -74,6 +74,7 @@ fieldset input:checked+span{border-color:var(--blue);background:var(--blue);colo
 #ended{color:var(--mute);font-size:15px}
 #tabs{display:flex;gap:8px}#tabs button{flex:1;max-width:110px;min-height:44px;font-size:18px;padding:4px 6px;border-color:var(--line);border-bottom-width:5px}
 #tabs button.bad{border-bottom-color:var(--red)}#tabs button.good{border-bottom-color:var(--ok)}#tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-top-color:var(--ink);border-inline-color:var(--ink)}
+#mwhy{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin-top:8px;line-height:1.35}#mwhy dt{font-weight:600;color:var(--blue)}#mwhy:empty{display:none}
 #moment{min-height:92px}#moment p{margin-top:4px}
 #foot{padding:10px calc(20px + var(--sr)) calc(12px + var(--sb)) 20px;background:var(--ice);border-top:2px solid var(--line)}#foot{display:flex;gap:10px}#foot button{padding-inline:10px;white-space:nowrap}#next{flex:1.3}#retry{flex:1}
 .bar{display:grid;grid-template-columns:minmax(0,1fr) 34% 2.2em;gap:2px 10px;align-items:center;padding:6px 0}.bar>i{display:block;height:12px;background:#d3e0e9;border-radius:2px;overflow:hidden}.bar i i{display:block;height:100%;background:var(--blue)}.bar b{text-align:right}.bar small{grid-column:1/-1;color:var(--mute);font-size:14px}
@@ -93,7 +94,7 @@ html.tall{
 #say{flex:1}#words{padding:12px 16px;gap:10px}#foot{padding:10px 16px calc(10px + var(--sb))}
 #score{font-size:46px}h2{font-size:25px}}
 html.wide{#ready,#intro{left:auto;right:calc(16px + var(--sr));transform:none;width:min(400px,38%)}}
-html.short{#panel h1+p{display:none}#trend{height:90px}#panel p{font-size:15px;line-height:1.3}#panel{padding-block:14px;gap:10px;justify-content:flex-start;width:58%}h1{font-size:38px}#words{padding-block:10px;gap:8px}h2{font-size:22px}#score{font-size:38px}#foot{padding-block:6px}#moment{min-height:0}#ready{padding:6px 14px}
+html.short{#mwhy{display:block}#mwhy dd{margin-bottom:6px}#panel h1+p{display:none}#trend{height:90px}#panel p{font-size:15px;line-height:1.3}#panel{padding-block:14px;gap:10px;justify-content:flex-start;width:58%}h1{font-size:38px}#words{padding-block:10px;gap:8px}h2{font-size:22px}#score{font-size:38px}#foot{padding-block:6px}#moment{min-height:0}#ready{padding:6px 14px}
 #call{height:68px}#done>div,#pause>div{gap:12px;padding-block:14px}}
 </style>
 </head>
@@ -133,7 +134,7 @@ html.short{#panel h1+p{display:none}#trend{height:90px}#panel p{font-size:15px;l
   <div id="say"><div id="words">
     <div id="top"><b id="score" class="num"></b><div><h2 id="headline"></h2><span id="ended"></span></div></div>
     <div id="tabs" role="group" aria-label="Moments"></div>
-    <div id="moment" aria-live="polite"><h3 id="mtitle"></h3><p id="mtext"></p></div>
+    <div id="moment" aria-live="polite"><h3 id="mtitle"></h3><p id="mtext"></p><dl id="mwhy"></dl></div>
     <div id="parts"></div><p id="looks" class="quiet"></p>
     <fieldset class="diff" id="diff3"><legend>Difficulty</legend><div class="lv"><button class="down" id="down3" aria-label="Easier">−</button><b class="lvl num" id="lvl3" role="status"></b><button class="up" id="up3" aria-label="Harder">+</button></div>
     <label class="auto"><input type="checkbox" id="auto3"><span>Adjust to how I play</span></label></fieldset>

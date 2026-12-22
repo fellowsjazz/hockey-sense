@@ -130,7 +130,7 @@
   const bar = p => `<div class="bar"><span>${esc(p.name)}</span><i><i style="width:${Math.round(p.value)}%"></i></i><b class="num">${Math.round(p.value)}</b>${p.note ? `<small>${esc(p.note)}</small>` : ''}</div>`;
   function pick(m) {
     rp.m = m; rp.hold = 0; rp.held = rp.free = false; rp.t = m ? Math.max(0, calm ? m.t : m.t - 2) : 0; playing(!calm);
-    S.result.moments.forEach((x, i) => $('m' + i).setAttribute('aria-pressed', x === m)); $('mtitle').textContent = m ? m.title : ''; $('mtext').textContent = m ? m.text : ''; drawReplay();
+    S.result.moments.forEach((x, i) => $('m' + i).setAttribute('aria-pressed', x === m)); $('mtitle').textContent = m ? m.title : ''; $('mtext').textContent = m ? m.text : ''; $('mwhy').innerHTML = (m && m.why || []).map(r => `<dt>${esc(r.label)}</dt><dd>${esc(r.text)}</dd>`).join(''); drawReplay();
   }
   function playing(v) { rp.play = v; $('play').textContent = v ? 'Pause' : 'Play'; }
   function tickReplay(dt) {

@@ -47,7 +47,7 @@
     if (!b.side || Math.abs(p.y) > 5 && sgn(p.y) !== b.side) b.side = sgn(p.y);
     const z = C.zone(p.x, 0);
     if (b.zone === null) b.zone = z; else if (z !== b.zone) { b.zone = z; b.zoneT = G.t; }
-    const order = [0, 1].map(t => G.skaters.filter(s => s.team === t && s.role !== 'G').map(s => ({ s, e: eta(G, s) - (b.first && b.first[t] === s.id ? 0.18 : 0) })).sort((m, n) => m.e - n.e));
+    const order = [0, 1].map(t => G.skaters.filter(s => s.team === t && s.role !== 'G').map(s => ({ s, e: eta(G, s) + (isD(s) && fr(p, C.dir(s.team)).x > 45 ? 0.5 : 0) - (b.first && b.first[t] === s.id ? 0.18 : 0) })).sort((m, n) => m.e - n.e));
     b.first = order.map(o => o[0].s.id); b.second = order.map(o => o[1].s.id);
     if (own && p.owner !== b.held || p.kind === 'loose') b.dump = false;
     b.loose = !own && p.kind !== 'pass' && p.kind !== 'shot';
@@ -61,11 +61,14 @@
     b.jobs = {};
     for (const t of [0, 1]) {
       const pl = plan(G, b, t), men = G.skaters.filter(s => s.team === t && s.role !== 'G' && !(t === b.att && s === b.man));
-      assign(b, men.filter(isF), pl.f, C.dir(t), b.side * C.dir(t)); assign(b, men.filter(isD), pl.d, C.dir(t), b.side * C.dir(t));
+      assign(b, men.filter(isF), pl.f, C.dir(t), b.side * C.dir(t), pl.ph); assign(b, men.filter(isD), pl.d, C.dir(t), b.side * C.dir(t), pl.ph);
     }
   }
   // Best fit of skaters to jobs: near, right role, and don't swap without a reason.
-  function assign(b, men, slots, d, ss) {
+  const fits = (s, q, ss) => !q.pref || (q.pref === 'C' ? s.role === 'C' : s.role !== 'C' && homeSide(s) === (q.pref === 'S' ? ss : -ss));
+  const ROTATE = { forecheck: 1, trap: 1, ozone: 1 };       // forwards fill these jobs by who gets there first
+  function assign(b, men, slots, d, ss, ph) {
+    const every = slots, all = men, mine = men.find(s => s.isMe);
     const lead = slots.find(q => q.k === 'F1' || q.k === 'D1' && q.chase); // the closest man goes first, the rest read off him
     if (lead && b.man && men.length > 1) {
       const go = men.reduce((a, s) => { const e = Math.hypot(s.x + s.vx * 0.3 - b.man.x, s.y + s.vy * 0.3 - b.man.y) - (b.slot[s.id] === lead.k ? 9 : 0); return !a || e < a.e ? { s, e } : a; }, null).s;
@@ -75,7 +78,7 @@
     const cost = (s, q) => {
       const h = homeSide(s), pr = q.pref;
       const wrong = pr === 'C' ? s.role !== 'C' : pr === 'S' ? h !== ss : pr === 'X' ? h !== -ss : false;
-      return Math.hypot(s.x * d - q.x, s.y * d - q.y) + (wrong ? (q.w || 14) : 0) - (b.slot[s.id] === q.k ? 9 : 0);
+      return Math.hypot(s.x * d - q.x, s.y * d - q.y) + (wrong ? s.isMe ? ROTATE[ph] && isF(s) ? 26 : 70 : q.w || 14 : 0) - (b.slot[s.id] === q.k ? 9 : 0);
     };
     (function go(i, used, sum, pick) {
       if (sum - 9 * (men.length - i) >= bc) return;
@@ -83,11 +86,16 @@
       slots.forEach((q, j) => { if (!(used & 1 << j)) go(i + 1, used | 1 << j, sum + cost(men[i], q), [...pick, q]); });
     })(0, 0, 0, []);
     men.forEach((s, i) => { const q = best ? best[i] : slots[slots.length - 1]; b.jobs[s.id] = q; b.slot[s.id] = q.k; });
+    if (!mine) return;
+    // Coaching: is this my own area, a switch somebody covers, or a job anyone fills?
+    const j = b.jobs[mine.id], home = every.find(q => q.pref && fits(mine, q, ss)), at = q => q && { x: q.x * d, y: q.y * d };
+    const by = home && home !== j ? all.find(s => b.jobs[s.id] === home) : null;
+    b.post = { kind: j === home ? 'home' : j.k === 'F1' || j.k === 'D1' && j.chase ? 'first' : !j.pref ? 'home' : !home || ROTATE[ph] && isF(mine) ? 'rotate' : by ? 'switch' : 'home', home: at(home), job: at(j), by: by ? by.role : null, byD: by ? Math.hypot(by.x * d - home.x, by.y * d - home.y) : null };
   }
   function phase(G, b, team) {
     const px = G.puck.x * C.dir(team), fresh = G.t - b.zoneT < 2.6;
     if (team === b.att) return px < -C.BLUE ? 'breakout' : px <= C.BLUE ? 'neutral' : fresh && px < 64 ? 'rush' : 'ozone';
-    return px > C.BLUE ? 'forecheck' : px >= -C.BLUE ? 'gap' : fresh && px > -60 ? 'gap' : 'dzone';
+    return px > C.BLUE ? px < 46 && (b.man && !b.loose) ? 'trap' : 'forecheck' : px >= -C.BLUE ? 'gap' : fresh && px > -60 ? 'gap' : 'dzone';
   }
 
   /* ---------- the coaching: jobs in the team frame ---------- */
@@ -129,6 +137,11 @@
     "dzone.low3": ["Point shot: find a man", "Tips and rebounds are the danger on a point shot."],
     "dzone.ptS.low": ["Near your point, inside him", "You block the pass up and still help the slot."],
     "dzone.ptS": ["Out to the lane", "The shot hits you or goes wide."],
+    "trap.F1": ["Inside out, steer him wide", "If he can only go one way, the rest of your team knows where the puck is headed."],
+    "trap.F2": ["Inside the man with speed", "The man building speed under the puck is the one who beats this setup."],
+    "trap.F3": ["Middle, take the cross-ice pass", "With the cross-ice pass gone, they have to go up the wall into your help."],
+    "trap.gapS": ["Hold your line, then close", "You have help inside, so you can be firm on the wall."],
+    "trap.gapW": ["Middle, deeper than your partner", "Someone has to be first back if they dump it in."],
     "dzone.ptX": ["Sag to the slot", "Most danger is in front of the net. The far point takes a long pass."],
   };
   function plan(G, b, team) {
@@ -140,11 +153,13 @@
       if (byD) {
         add(f, 'swing', deep ? -72 : clamp(px + 2, -72, -20), ss * (deep ? 9 : 4), 'Swing low and give your D a middle option.', { pref: 'C' });
         add(f, 'wall', clamp(px + 20, -67, 8), ss * 36, 'Get to the hash-mark wall, back to the boards, and show your stick.', { pref: 'S', n: 5 });
-        add(f, 'hold', deep ? clamp(px + 22, -68, -50) : clamp(px + 22, -60, 8), -ss * (deep ? 7 : 12), 'Hold the middle until your winger has it.', { pref: 'X', n: 6 });
+        const across = P.x < -90; // behind the net it can come out either side, so the far wing gives his D a wall option
+        add(f, 'hold', deep ? clamp(px + 22, -68, -50) : clamp(px + 22, -60, 8), -ss * (across ? 34 : deep ? 7 : 12), across ? 'Get to your wall in case the puck comes out on your side.' : 'Hold the middle until your winger has it.', { pref: 'X', n: 6 });
         if (deep) add(D, 'partner', P.x < -84 ? -86 : -80, -ss * 19, 'Give your partner an outlet on the far side of the net.', { n: 4 });
         else add(D, 'partner', px - 9, -ss * 15, 'Stay a stride behind your partner as the safe outlet.', { n: 5 });
       } else {
-        add(f, 'under', clamp(px - 5, -74, 15), Math.abs(P.y) > 18 ? P.y - ss * 19 : -ss * 14, 'Come under the puck and give a short middle option.', { pref: 'C' });
+        if (m && m.role === 'C') add(f, 'wide', clamp(px + 10, -60, 15), ss * 32, 'Your center has it. Go up your wall and give him width.', { pref: 'S', n: 6 });
+        else add(f, 'under', clamp(px - 5, -74, 15), Math.abs(P.y) > 18 ? P.y - ss * 19 : -ss * 14, 'Come under the puck and give a short middle option.', { pref: 'C' });
         add(f, 'stretch', clamp(px + 18, -50, 20), -ss * 13, 'Move up ice ahead of the puck and find the seam.', { pref: 'X', n: 9 });
         add(D, 'behind', clamp(px - 15, -84, -10), P.y * 0.5 + ss * 3, 'Stay behind the puck so there is always a way back.', { pref: 'S', n: 5 });
         add(D, 'weakD', clamp(px - 13, -82, -10), -ss * 17, 'Hold the far side so the puck can come back to you.', { pref: 'X', n: 6 });
@@ -157,9 +172,9 @@
         add(f, 'far', cap(px + 32), -ss * 26, 'Stretch the weak side and time the blue line.', { pref: 'X', n: 9 });
         add(D, 'partner', px - 9, -ss * 16, 'Stay level or behind as the D-to-D outlet.', { n: 5 });
       } else {
-        const mid = Math.abs(P.y) < 13;
+        const mid = Math.abs(P.y) < 13 || m && m.role === 'C', odd = m && C.foes(G, m).filter(o => fr(o, d).x > px - 2).length <= 2;
         if (mid) add(f, 'wide', cap(px + 9), ss * 30, 'Go wide with speed and stay onside.', { pref: 'S', n: 6 });
-        else add(f, 'under', cap(px - 5), P.y - ss * 20, 'Support underneath in the middle lane.', { pref: 'C', n: 6 });
+        else add(f, 'under', cap(px - (odd ? 2 : 5)), odd ? -ss * 9 : P.y - ss * 20, odd ? 'Keep your width so one defender cannot cover you both.' : 'Support underneath in the middle lane.', { pref: 'C', n: 6 });
         add(f, 'far', cap(px + 9), -ss * 29, 'Drive the far lane with speed and stay onside.', { pref: 'X', n: 6 });
         add(D, 'behind', px - 22, ss * 11, 'Follow the play up and keep the gap tight behind it.', { pref: 'S', n: 5 });
         add(D, 'weakD', px - 26, -ss * 13, 'Stay back in the middle as the safety.', { pref: 'X', n: 5 });
@@ -188,6 +203,12 @@
       add(D, 'point', up ? 40 : 32, ss * (byD && px < 58 ? 12 : up ? 26 : 21), 'Slide along the blue line until you have a clear lane.', { pref: 'S', n: 8, flat: 1 });
       if (!(byD && px < 58)) add(D, 'weakPt', up ? 40 : 33, up ? 0 : -ss * 13, 'Hold the weak-side point, ready for the change of side.', { pref: 'X', n: 7, flat: 1 });
       else { D.length = 0; add(D, 'weakPt', 32, clamp(P.y - ss * 27, -26, 26), 'Slide off your partner so he can move it across.', { n: 6, flat: 1 }); }
+    } else if (ph === 'trap') {                           // they have it under control near their blue line: 1-2-2 across the middle
+      add(f, 'F1', ...press(M, 1), 'First forward: come from the inside and steer him to one wall.', { chase: 1 });
+      add(f, 'F2', clamp(px - 40, -10, 10), ss * 20, 'Hold the puck side of the middle and stay inside the man building speed.', { pref: 'S', mark: 0.4 });
+      add(f, 'F3', clamp(px - 41, -10, 8), -ss * 3, 'Slide to the middle and take away the pass across the ice.', { pref: 'X', mark: 0.4 });
+      add(D, 'gapS', clamp(px - 62, -34, -16), ss * 15, 'Hold near your blue line and close on the wall when the puck gets there.', { pref: 'S', mark: 0.3 });
+      add(D, 'gapW', clamp(px - 66, -38, -20), -ss * 5, 'Shift to the middle and stay deeper. You are first back on a dump-in.', { pref: 'X', mark: 0.3 });
     } else if (ph === 'forecheck') {
       add(f, 'F1', ...press(M, 1), 'First man in: angle him to the wall from the inside.', { chase: 1 });
       add(f, 'F2', clamp(px - 15, 34, 74), ss * 31, 'Take the wall so the easy pass is not there.', { mark: 0.55 });
@@ -245,7 +266,7 @@
     if (s.team === b.att) q = nudge(G, s, b, j, d);
     else if (j.chase && b.man) { const M = fr(b.man, d), c = press(M, j.k === 'F1', Math.hypot(b.man.vx, b.man.vy) < 7 ? 1 : j.k === 'ptS' ? 5 : 2.6, clamp(dist(s, b.man) / 32, 0.15, 0.85)); q = { x: c[0], y: c[1] }; }
     else if (j.mark) q = mark(G, s, j, d);
-    return { ...toRink(q, d), why: j.why, tip: j.tip, reason: j.reason, chase: s.team !== b.att && j.chase };
+    return { ...toRink(q, d), why: j.why, tip: j.tip, reason: j.reason, job: 1, chase: s.team !== b.att && j.chase };
   }
   const toRink = (q, d) => C.inside({ x: q.x * d, y: q.y * d }, 3);
   // With the puck: shift from the coached spot to nearby ice where a pass can get through.
@@ -409,5 +430,5 @@
       s.look = wrap(s.look + clamp(wrap(want - s.look), -7 * dt, 7 * dt));
     }
   }
-  root.AI = { think, target, phase: (G, team) => phase(G, brain(G), team), job: (G, s) => { const j = brain(G).jobs[s.id]; return j ? j.k : null; } };
+  root.AI = { think, target, post: G => brain(G).post || null, slot: (G, s) => brain(G).jobs[s.id] || null, phase: (G, team) => phase(G, brain(G), team), job: (G, s) => { const j = brain(G).jobs[s.id]; return j ? j.k : null; } };
 })(typeof window === 'undefined' ? globalThis : window);
