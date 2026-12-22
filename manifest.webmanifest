@@ -1,0 +1,10 @@
+{
+  "id": "./", "name": "Hockey Sense", "short_name": "Hockey Sense", "description": "Three games that train hockey awareness off the ice.",
+  "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any",
+  "background_color": "#10151c", "theme_color": "#10151c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

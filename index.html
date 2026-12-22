@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-site="1">
+<head>
+<meta charset="utf-8">
+<title>Hockey Sense</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10151c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Three hockey awareness games in one app: Shoulder Check for scanning before a pass, Blackout for remembering where everyone is, and Off the Puck for moving without the puck. A short daily session mixes all three on a rink-shaped map, each game's difficulty can be changed, and progress charts show scores over time. Also called a hockey IQ, hockey sense or situational awareness trainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Saira:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--ice:#f4f9fc;--ink:#10151c;--red:#d3182f;--blue:#1450b4;--mute:#4d5966;--line:#c9d6df;--ok:#0b7a53;--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink)}
+body{color:var(--ink);font:16px/1.45 Saira,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,button,.num,svg text{font-family:"Saira Condensed","Arial Narrow",sans-serif}
+h1{font-size:44px;font-weight:800;line-height:.95;margin:0}h2{font-size:32px;font-weight:800;line-height:1.05;margin:0}h3{font-size:24px;font-weight:800;line-height:1.1;margin:0}p{margin:0}
+.num{font-variant-numeric:tabular-nums}[hidden]{display:none!important}.mute{color:var(--mute)}
+button{font-size:19px;font-weight:600;line-height:1.1;min-height:46px;padding:6px 16px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation}
+button:hover{background:#e3edf4}button:disabled{opacity:.5;cursor:default}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-size:25px;font-weight:800;min-height:58px;padding-inline:26px}button.go:hover{background:#b01226}
+button:focus-visible,input:focus-visible,summary:focus-visible,.hit:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#app{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--ice)}
+/* A phone with rotation lock on: the whole page is turned a quarter. */
+.turned #app,.turned #brief{inset:auto;top:0;left:100dvw;width:100dvh;height:100dvw;transform:rotate(90deg);transform-origin:0 0}
+.turned{--l:env(safe-area-inset-top,0px);--t:env(safe-area-inset-right,0px);--r:env(safe-area-inset-bottom,0px);--b:env(safe-area-inset-left,0px)}
+.in{max-width:1160px;margin:0 auto;padding:0 calc(16px + var(--r)) 0 calc(16px + var(--l))}
+#today{background:var(--ink);color:#fff;padding-top:calc(16px + var(--t))}
+#today .in{display:grid;gap:16px;padding-bottom:22px}
+#today .mute{color:#b9c6d2}#today button:focus-visible{outline-color:#fff}
+#today .bar{display:flex;gap:10px;align-items:center}#today h1{flex:1}
+#today .bar button{background:none;color:#fff;border-color:#ffffff70;min-height:44px;font-size:17px;padding:4px 12px}
+#today #full{width:46px;padding:0;display:grid;place-items:center;flex:none}
+#rink{display:block;width:100%;height:auto}#rink .hit{cursor:pointer}
+#plan{display:grid;gap:14px;align-content:center}#start{width:100%}
+#week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:14px}
+#week i{display:block;height:8px;border-radius:2px;background:#3a4553;margin-bottom:4px}#week i.on{background:#fff}#week .now{font-weight:600}
+section{padding:28px 0}#games{padding-top:8px}
+#list{display:grid}
+.game{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center;padding:18px 0;border-bottom:2px solid var(--line)}
+.game p{grid-column:1/-1;max-width:60ch}
+.lv{display:flex;align-items:center;gap:8px}.lv button{width:46px;padding:0;font-size:24px}.lv .num{font-size:20px;font-weight:600;min-width:4.2em;text-align:center}
+#progress{background:#fff}.trends{display:grid;gap:26px;margin-top:18px}
+.trend .top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.trend .top b{font-size:40px;font-weight:800;line-height:1}
+.plot{position:relative;height:132px;margin-top:8px}.plot svg{width:100%;height:100%;display:block;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;border-radius:4px;padding:4px 8px;font-size:14px;white-space:nowrap;transform:translateX(-50%);top:0}
+.empty{display:grid;place-items:center;height:100%;background:var(--ice);color:var(--mute);border-radius:6px;padding:12px;text-align:center}
+details{margin-top:24px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+table{border-collapse:collapse;width:100%;max-width:640px;font-size:15px}th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}th{font-weight:600}td.num,th.num{text-align:right;font-family:inherit}
+fieldset{border:0;padding:0;margin:18px 0 10px;display:flex;flex-wrap:wrap;gap:8px}legend{font-weight:600;padding:0 0 6px}
+fieldset label{position:relative;cursor:pointer}fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+fieldset span{display:flex;align-items:center;min-height:46px;padding:0 16px;border:2px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
+fieldset input:checked+span{border-color:var(--blue);background:var(--blue);color:#fff}fieldset input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
+.chk{display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;width:max-content;max-width:100%}.chk input{width:24px;height:24px;flex:none;accent-color:var(--blue);margin:0}
+#settings .in{padding-bottom:calc(28px + var(--b))}#sync{margin-top:14px;font-size:15px}
+#frame{position:fixed;inset:0;background:var(--ice)}#frame iframe{border:0;width:100%;height:100%;display:block}
+#brief{position:fixed;inset:0;overflow:auto;background:var(--ink);color:#fff;display:flex}
+#brief .in{margin:auto;width:min(620px,100%);display:grid;gap:14px;padding-block:calc(20px + var(--t)) calc(20px + var(--b))}
+#brief h2{font-size:52px}#brief p{font-size:18px}#brief .num{color:#fff}#brief .row{display:flex;gap:10px;flex-wrap:wrap}#brief .go{flex:1}#brief button:not(.go){background:none;color:#fff;border-color:#ffffff70}
+#brief button:focus-visible{outline-color:#fff}
+.wide #today .in{grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr);gap:12px 28px}.wide #today .bar{grid-column:1/-1}
+.wide .trends{grid-template-columns:repeat(3,minmax(0,1fr))}
+.wide .game{grid-template-columns:minmax(0,1fr) auto auto}.wide .game h3{grid-column:1}.wide .game p{grid-column:1;grid-row:2}.wide .game .lv,.wide .game>button{grid-row:1/3}
+.wide .game .lv{order:2}.wide .game>button{order:3}
+.low h1{font-size:32px}.low #today{padding-top:calc(8px + var(--t))}.low #today .in{gap:6px 24px;padding-bottom:12px}.low #brief h2{font-size:38px}.low #brief p{font-size:16px}.low #brief .in{gap:8px}
+.low #rink{max-height:calc(var(--h) - 80px)}.low #plan{gap:8px}
+.big h1{font-size:60px}.big #today{padding-top:28px}.big #today .in{padding-bottom:36px}
+</style>
+</head>
+<body>
+<main id="app">
+  <div id="today"><div class="in">
+    <div class="bar"><h1>Hockey Sense</h1><button id="full" hidden aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button data-go="progress">Progress</button><button data-go="settings">Settings</button></div>
+    <svg id="rink" viewBox="0 0 400 176" role="group" aria-label="Today’s three games"></svg>
+    <div id="plan"><div><h2 id="head"></h2><p id="sub" class="mute"></p></div><button class="go" id="start"></button><div id="week" role="img"></div></div>
+  </div></div>
+  <section id="games"><div class="in"><div id="list"></div></div></section>
+  <section id="progress"><div class="in"><h2>Progress</h2><div class="trends" id="trends"></div><details><summary>All sessions</summary><table><thead><tr><th>Date</th><th>Game</th><th class="num">Played</th><th class="num">Score</th><th class="num">Level</th></tr></thead><tbody id="rows"></tbody></table></details></div></section>
+  <section id="settings"><div class="in"><h2>Settings</h2>
+    <fieldset id="posn"><legend>Position</legend>
+      <label><input type="radio" name="p" value="All" id="p-all"><span>All</span></label><label><input type="radio" name="p" value="C" id="p-c"><span>Center</span></label><label><input type="radio" name="p" value="W" id="p-w"><span>Wing</span></label><label><input type="radio" name="p" value="D" id="p-d"><span>Defense</span></label></fieldset>
+    <label class="chk"><input type="checkbox" id="s-sound"><span>Sound</span></label>
+    <label class="chk" id="sidebox"><input type="checkbox" id="s-side"><span>Sideways layout, for a phone with rotation lock on</span></label>
+    <label class="chk"><input type="checkbox" id="s-invert"><span>Invert look direction in Shoulder Check</span></label>
+    <p id="sync" class="mute" role="status"></p>
+    <p class="mute" style="font-size:15px;margin-top:8px">Skating and puck movement in Shoulder Check come from real games in the Stathletes Big Data Cup data. For personal, non-commercial use.</p></div></section>
+</main>
+<div id="frame" hidden></div>
+<div id="brief" hidden role="dialog" aria-labelledby="bname"><div class="in">
+  <p id="bstep" class="mute" style="color:#b9c6d2"></p><h2 id="bname"></h2><p id="bwhat"></p><p id="bhow"></p>
+  <div class="lv" id="blv"></div>
+  <div class="row"><button class="go" id="bgo" disabled>Loading…</button><button id="bback">Back</button></div>
+</div></div>
+<script src="app.js"></script>
+<script>navigator.serviceWorker?.register("sw.js").catch(e => console.warn(e));</script>
+</body>
+</html>

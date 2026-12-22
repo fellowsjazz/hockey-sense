@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../bridge.js"></script>
+<meta charset="utf-8">
+<title>Off the Puck</title>
+<meta name="claude:search" content="A top-down five-on-five hockey game about playing without the puck. The player controls one skater, sees only where that skater looks, and scores by getting open, supporting the carrier and covering checks. After each shift an overhead replay shows the moments that mattered and where the better ice was. Bright white rink with red and black skaters; also called a hockey sense, hockey IQ, positioning or off-puck trainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Saira:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--ice:#f4f9fc;--ink:#10151c;--red:#d3182f;--blue:#1450b4;--mute:#4d5966;--line:#c9d6df;--ok:#0b7a53;
+--sl:env(safe-area-inset-left);--sr:env(safe-area-inset-right);--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--ice);color:var(--ink);font:16px/1.4 Saira,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,button,.num{font-family:"Saira Condensed","Arial Narrow",sans-serif}
+h1{font-size:clamp(44px,7vw,72px);font-weight:800;line-height:.95;margin:0}
+h2{font-size:28px;font-weight:800;line-height:1.05;margin:0}h3{font-size:21px;font-weight:800;line-height:1.1;margin:0}
+p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+.quiet{color:var(--mute);font-size:15px}
+#view{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+button{font-size:20px;font-weight:600;line-height:1.1;min-height:48px;min-width:48px;padding:8px 18px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation}
+button:hover{background:#e3edf4}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;font-size:24px;padding-inline:28px}
+button.go:hover{background:#b01226}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* sideways: an upright phone shows the page turned a quarter, for people who keep rotation locked */
+html.side{--st:env(safe-area-inset-right);--sr:env(safe-area-inset-bottom);--sb:env(safe-area-inset-left);--sl:env(safe-area-inset-top)}
+html.side body{position:fixed;left:100vw;left:100dvw;top:0;width:100vh;width:100dvh;height:100vw;height:100dvw;transform-origin:0 0;transform:rotate(90deg)}
+/* live */
+#hud{position:fixed;inset:0 0 auto;display:flex;gap:14px;align-items:center;padding:calc(8px + var(--st)) calc(12px + var(--sr)) 8px calc(12px + var(--sl));background:var(--ink);color:#fff}
+#hud .read{flex:1;max-width:560px}#hud .top{display:flex;gap:10px;align-items:center}
+#mode{font:800 18px/1.1 "Saira Condensed",sans-serif;flex:none;width:6.2em}
+#meter{flex:1;height:12px;background:#ffffff38;border-radius:2px;overflow:hidden}
+#meter i{display:block;height:100%;background:#5b9bff;transform-origin:left;transform:scaleX(0)}#meter i.hi{background:#35c98f}#meter i.lo{background:#ff6b7c}
+#tip{display:block;height:1.4em;line-height:1.4;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+#hud .side{margin-left:auto;text-align:right;line-height:1.15}#clock{display:block;font-size:24px;font-weight:800}#count{font-size:14px;white-space:nowrap}
+#hud button{min-height:44px;font-size:17px;padding:4px 12px;background:none;color:#fff;border-color:#ffffff80}#hud button:focus-visible{outline-color:#fff}
+#ready{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);width:min(460px,100% - 24px);display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:center;padding:12px 16px;background:var(--ink);color:#fff;border-radius:6px;pointer-events:none}
+#ready h3,#ready p{grid-column:1}
+#tick{grid-row:1/4;grid-column:2;font-size:64px;font-weight:800;line-height:1;width:.7em;text-align:center}
+#goal{color:#c8d6e2;font-size:16px}
+#drop{grid-column:1/-1;margin-top:10px;pointer-events:auto}#ready button:focus-visible{outline-color:#fff}
+#cue{position:fixed;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 20px;border-radius:6px;font:800 28px/1.1 "Saira Condensed",sans-serif;pointer-events:none}
+#call{position:fixed;right:calc(16px + var(--sr));bottom:calc(18px + var(--sb));width:104px;height:76px;font-size:24px;font-weight:800;background:var(--blue);border-color:var(--blue);color:#fff;touch-action:none}
+#call.shoot{background:var(--red);border-color:var(--red)}#call.on{box-shadow:0 0 0 5px #1450b455}
+.pad{position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border:3px solid #10151c66;border-radius:50%;pointer-events:none}
+.pad i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:#10151c80}
+.spot{position:fixed;width:56px;height:56px;margin:-28px 0 0 -28px;border:4px solid var(--blue);border-radius:50%;pointer-events:none;animation:spot .45s ease-out forwards}@keyframes spot{from{transform:scale(.5)}to{transform:scale(1.2);opacity:0}}
+/* sheets */
+.sheet{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain}
+#home{pointer-events:none}
+#panel{pointer-events:auto;position:absolute;left:0;top:0;bottom:0;width:min(500px,52%);overflow:auto;background:var(--ice);padding:calc(28px + var(--st)) 32px calc(24px + var(--sb)) calc(32px + var(--sl));display:flex;flex-direction:column;gap:18px;justify-content:safe center;border-right:4px solid var(--ink)}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{font-weight:600;padding:0 0 6px}
+fieldset label{position:relative;cursor:pointer}fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+fieldset span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
+fieldset input:checked+span{border-color:var(--blue);background:var(--blue);color:#fff}fieldset input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
+.how{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;line-height:1.3}.how dt{font-weight:600}
+.lv{display:flex;align-items:center;gap:4px}.lvl{font-size:20px;font-weight:800;line-height:1.05;width:5.6em;text-align:center}.lvl small{display:block;font:400 14px Saira,sans-serif;color:var(--mute)}
+.diff{align-items:center;gap:6px 16px}.auto{display:flex;align-items:center;gap:10px;min-height:44px}.auto input,fieldset label.auto input{position:static;opacity:1;width:24px;height:24px;margin:0;accent-color:var(--blue)}fieldset label.auto input+span,fieldset label.auto input:checked+span{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font-weight:400}
+#sound{margin-left:auto}
+#review,#done,#pause{background:var(--ice)}
+#review{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);overflow:hidden;padding-left:var(--sl)}
+#map{display:flex;flex-direction:column;background:#dfeaf1;min-height:0}
+#board{flex:1;width:100%;min-height:0;display:block}
+#map .row{padding:8px 14px;background:#fff;flex-wrap:nowrap}#play{min-height:44px;width:92px;padding:4px 8px}#scrub{flex:1;height:44px;accent-color:var(--red)}
+#say{display:flex;flex-direction:column;min-height:0}
+#words>*{flex:none}
+#words{flex:1;min-height:0;overflow:auto;padding:calc(20px + var(--st)) calc(20px + var(--sr)) 20px 20px;display:flex;flex-direction:column;gap:14px}
+#top{display:flex;gap:14px;align-items:center}#score{font-size:56px;font-weight:800;line-height:.9;flex:none}
+#ended{color:var(--mute);font-size:15px}
+#tabs{display:flex;gap:8px}#tabs button{flex:1;max-width:110px;min-height:44px;font-size:18px;padding:4px 6px;border-color:var(--line);border-bottom-width:5px}
+#tabs button.bad{border-bottom-color:var(--red)}#tabs button.good{border-bottom-color:var(--ok)}#tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-top-color:var(--ink);border-inline-color:var(--ink)}
+#moment{min-height:92px}#moment p{margin-top:4px}
+#foot{padding:10px calc(20px + var(--sr)) calc(12px + var(--sb)) 20px;background:var(--ice);border-top:2px solid var(--line)}#next{width:100%}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 34% 2.2em;gap:2px 10px;align-items:center;padding:6px 0}.bar>i{display:block;height:12px;background:#d3e0e9;border-radius:2px;overflow:hidden}.bar i i{display:block;height:100%;background:var(--blue)}.bar b{text-align:right}.bar small{grid-column:1/-1;color:var(--mute);font-size:14px}
+#done>div,#pause>div,#intro>div{width:min(680px,100%);margin:auto;padding:calc(28px + var(--st)) calc(16px + var(--sr)) calc(24px + var(--sb)) calc(16px + var(--sl));display:grid;gap:20px}
+#done,#pause{display:flex}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.nums b{display:block;font-size:clamp(40px,9vw,60px);font-weight:800;line-height:1}
+#trend{display:flex;align-items:flex-end;gap:6px;height:150px;border-bottom:2px solid var(--ink)}
+#trend div{flex:1;max-width:60px;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-weight:600}#trend i{display:block;background:var(--blue);border-radius:2px 2px 0 0;min-height:2px}
+#pause>div{width:min(420px,100%)}#pause>div>button{width:100%}#pause h2{order:-2}#pause #resume{order:-1}
+#intro{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);width:min(440px,100% - 24px);background:var(--ink);color:#fff;border-radius:6px}
+#intro>div{padding:18px;gap:14px}#intro button:focus-visible{outline-color:#fff}
+html.tall{
+#panel{top:auto;width:100%;max-height:72%;padding:18px calc(16px + var(--sr)) calc(16px + var(--sb)) calc(16px + var(--sl));gap:12px;border-right:0;border-top:4px solid var(--ink);justify-content:flex-start}
+#panel .row{gap:8px}#start{flex:1 0 100%}#panel p{font-size:15px;line-height:1.35}.how{font-size:15px}
+
+#review{display:flex;flex-direction:column}#map{padding-top:var(--st);flex:none}#board{flex:none;aspect-ratio:2.05}
+#say{flex:1}#words{padding:12px 16px;gap:10px}#foot{padding:10px 16px calc(10px + var(--sb))}
+#score{font-size:46px}h2{font-size:25px}}
+html.wide{#ready,#intro{left:auto;right:calc(16px + var(--sr));transform:none;width:min(400px,38%)}}
+html.short{#panel h1+p{display:none}#trend{height:90px}#panel p{font-size:15px;line-height:1.3}#panel{padding-block:14px;gap:10px;justify-content:flex-start;width:58%}h1{font-size:38px}#words{padding-block:10px;gap:8px}h2{font-size:22px}#score{font-size:38px}#foot{padding-block:6px}#moment{min-height:0}#ready{padding:6px 14px}
+#call{height:68px}#done>div,#pause>div{gap:12px;padding-block:14px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="The rink, seen from above your skater"></canvas>
+
+<div id="hud" hidden>
+  <div class="read"><div class="top"><span id="mode"></span><div id="meter"><i></i></div></div><span id="tip"></span></div>
+  <div class="side"><b id="clock" class="num"></b><span id="count"></span></div>
+  <button id="stop">Pause</button>
+</div>
+<div id="ready" hidden><h3 id="who"></h3><b id="tick" class="num" hidden></b><p id="line"></p><p id="goal"></p><button class="go" id="drop">Drop the puck</button></div>
+<div id="cue" role="status" hidden></div>
+<button id="call" hidden>Call</button>
+<div id="intro" hidden role="dialog" aria-label="Controls"><div><h2>Controls</h2><dl class="how"></dl><button class="go" id="gotit">Got it</button></div></div>
+
+<section id="home" class="sheet"><div id="panel">
+  <h1>Off the Puck</h1>
+  <p>You play one skater in a live five-on-five shift, and you only see where that skater looks. Your score comes from what you do without the puck: getting open, helping the carrier and covering your check.</p>
+  <fieldset id="posn"><legend>Position</legend>
+    <label><input type="radio" name="p" value="All" id="p-all"><span>All</span></label>
+    <label><input type="radio" name="p" value="C" id="p-c"><span>Center</span></label>
+    <label><input type="radio" name="p" value="W" id="p-w"><span>Wing</span></label>
+    <label><input type="radio" name="p" value="D" id="p-d"><span>Defense</span></label></fieldset>
+  <fieldset class="diff" id="diff1"><legend>Difficulty</legend><div class="lv"><button class="down" id="down1" aria-label="Easier">−</button><b class="lvl num" id="lvl1" role="status"></b><button class="up" id="up1" aria-label="Harder">+</button></div>
+    <label class="auto"><input type="checkbox" id="auto1"><span>Adjust to how I play</span></label></fieldset>
+  <div class="row"><button class="go" id="start">Start</button>
+    <button id="sound" class="snd">Sound on</button><button id="turn" class="turn">Go horizontal</button><button id="full" class="full">Full screen</button></div>
+  <p class="fullno" role="status" hidden>Your browser did not allow full screen here.</p>
+  <dl class="how"></dl>
+  <p id="past" class="quiet"></p>
+</div></section>
+
+<section id="review" class="sheet" hidden>
+  <div id="map"><canvas id="board" aria-label="Overhead replay of your shift"></canvas>
+    <div class="row"><button id="play">Pause</button><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Replay time"></div></div>
+  <div id="say"><div id="words">
+    <div id="top"><b id="score" class="num"></b><div><h2 id="headline"></h2><span id="ended"></span></div></div>
+    <div id="tabs" role="group" aria-label="Moments"></div>
+    <div id="moment" aria-live="polite"><h3 id="mtitle"></h3><p id="mtext"></p></div>
+    <div id="parts"></div><p id="looks" class="quiet"></p>
+    <fieldset class="diff" id="diff3"><legend>Difficulty</legend><div class="lv"><button class="down" id="down3" aria-label="Easier">−</button><b class="lvl num" id="lvl3" role="status"></b><button class="up" id="up3" aria-label="Harder">+</button></div>
+    <label class="auto"><input type="checkbox" id="auto3"><span>Adjust to how I play</span></label></fieldset>
+  </div><div id="foot"><button class="go" id="next">Next shift</button></div></div>
+</section>
+
+<section id="done" class="sheet" hidden><div>
+  <h2 style="font-size:44px">Session done</h2>
+  <div class="nums" id="nums"></div>
+  <div><p style="font-weight:600;margin-bottom:8px">Score by shift</p><div id="trend"></div></div>
+  <div id="avgs"></div>
+  <p id="advice"></p>
+  <div class="row"><button class="go" id="more">Back to start</button></div>
+</div></section>
+
+<section id="pause" class="sheet" hidden><div>
+  <h2 style="font-size:44px">Paused</h2>
+  <dl class="how"></dl>
+  <fieldset class="diff" id="diff2"><legend>Difficulty</legend><div class="lv"><button class="down" id="down2" aria-label="Easier">−</button><b class="lvl num" id="lvl2" role="status"></b><button class="up" id="up2" aria-label="Harder">+</button></div>
+    <label class="auto"><input type="checkbox" id="auto2"><span>Adjust to how I play</span></label></fieldset>
+  <button class="go" id="resume">Resume</button><button id="sound2" class="snd">Sound on</button><button id="full2" class="full">Full screen</button><p class="fullno" role="status" hidden>Your browser did not allow full screen here.</p><button id="turn2" class="turn">Go horizontal</button><button id="quit">End session</button>
+</div></section>
+
+<script src="core.js"></script>
+<script src="engine.js"></script>
+<script src="ai.js"></script>
+<script src="plays.js"></script>
+<script src="read.js"></script>
+<script src="render.js"></script>
+<script src="input.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

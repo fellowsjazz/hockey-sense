@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="../../bridge.js"></script>
+<meta charset="utf-8">
+<title>Shoulder Check</title>
+<meta name="claude:search" content="A first-person hockey sense game. A pass is on its way, and the player looks over each shoulder to find pressure and open teammates before choosing a play. The skating comes from real games. An overhead replay shows what was seen and missed. A bright white rink with red and black skaters; also called a hockey IQ, scanning or awareness trainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Saira:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--ice:#f4f9fc;--ink:#10151c;--red:#d3182f;--blue:#1450b4;--mute:#4d5966;--line:#c9d6df;--ok:#0b7a53}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--ice);color:var(--ink);font:16px/1.45 Saira,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+h1,h2,b.big,button,.tag{font-family:"Saira Condensed","Arial Narrow",sans-serif}
+h1{font-size:clamp(44px,8vw,76px);font-weight:800;line-height:.95;margin:0}
+h2{font-size:32px;font-weight:800;line-height:1.05;margin:0}
+p{margin:0}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+button{font-size:20px;font-weight:600;line-height:1.1;min-height:48px;padding:8px 18px;border:2px solid var(--ink);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer}
+button:hover{background:#e3edf4}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:800;font-size:24px;padding-inline:28px}
+button:disabled{opacity:.6;cursor:default}
+button.go:hover{background:#b01226}
+#hud{position:fixed;inset:0 0 auto;display:flex;gap:12px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:#10151ce0;color:#fff}
+#hud .t{flex:1}#hud b{font:800 20px/1.1 "Saira Condensed",sans-serif;display:block}#hud span{font-size:14px}
+#hud button{min-height:44px;font-size:17px;padding:4px 14px;background:none;color:#fff;border-color:#ffffff80}
+#clock{position:fixed;left:0;right:0;bottom:0;height:6px;background:#ffffff80}#clock i{display:block;height:100%;width:100%;background:var(--red);transform-origin:left}
+#plays{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));width:min(720px,100% - 24px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#plays button{min-height:64px;padding:6px 4px;font-size:clamp(17px,2.6vw,21px);background:#fffffff0}
+#plays button small{display:block;font:400 13px Saira,sans-serif;color:var(--mute)}
+#plays button.pick{background:var(--blue);border-color:var(--blue);color:#fff}#plays button.pick small{color:#fff}
+#cue{position:fixed;left:50%;top:24%;width:max-content;max-width:calc(100% - 32px);transform:translate(-50%,-50%);background:var(--ink);color:#fff;padding:8px 18px;border-radius:6px;font:800 26px/1.1 "Saira Condensed",sans-serif;text-align:center;pointer-events:none}
+#ready{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%);width:min(460px,100% - 32px);background:#fff;border:2px solid var(--ink);border-radius:8px;padding:20px;display:grid;gap:12px}
+#ready #rline{font-size:18px}#rhow{color:var(--mute)}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;width:max-content;max-width:100%}.chk input{width:24px;height:24px;accent-color:var(--blue);margin:0}
+.lab{font-weight:600;padding-bottom:6px}.row.diff{flex-wrap:nowrap}#ready .diff{justify-content:space-between}.diff .lv{width:48px;padding:0;font-size:24px}.diff .lvl{font-size:21px;width:8.2em;text-align:center}#start{padding-inline:20px}
+.sheet{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain}
+#home{display:flex;align-items:safe flex-end}#home>div{background:var(--ice);box-shadow:0 0 0 100vmax var(--ice);clip-path:inset(0 -100vmax)}
+#home>div{width:min(1100px,100%);margin:0 auto;padding:24px max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:16px}
+#home p{max-width:60ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{font-weight:600;padding:0 0 6px}
+fieldset label{position:relative;cursor:pointer}fieldset input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+fieldset span{display:flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--line);border-radius:6px;background:#fff;font-weight:600}
+fieldset input:checked+span{border-color:var(--blue);background:var(--blue);color:#fff}fieldset input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}
+#review,#done{background:var(--ice)}
+#review>div{min-height:100%;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
+#map{position:relative;background:#dfeaf1;display:flex;flex-direction:column}
+#board{flex:1;width:100%;min-height:300px;display:block}
+#map .row{padding:10px 16px;background:#fff;flex-wrap:nowrap}#scrub{flex:1;height:44px;accent-color:var(--red)}
+#say{padding:24px 24px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+#say ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+#say li{display:grid;grid-template-columns:28px 1fr;gap:10px}#say li b{display:block}
+.mk{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:16px;background:var(--red)}.mk.y{background:var(--ok)}
+#done>div{width:min(760px,100%);margin:auto;padding:32px 16px;display:grid;gap:22px}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.nums b{display:block;font-size:clamp(40px,9vw,64px);font-weight:800;line-height:1}
+.bar{display:grid;grid-template-columns:minmax(0,11em) 1fr 3.5em;gap:10px;align-items:center;padding:5px 0}.bar i{display:block;height:16px;background:#dbe6ed}.bar i i{background:var(--blue)}
+.col{display:grid;gap:16px;align-content:start}#play{padding:12px 14px;background:#dfeaf1;border-radius:6px}
+.tall #review>div{display:block}.tall #board{height:44vh;min-height:260px}.tall #say{padding:16px}.tall #say .go{position:sticky;bottom:10px}.tall #hud span{display:none}
+/* Sideways phone: plays sit under each thumb and the middle stays clear for looking. */
+.turned body{position:fixed;top:0;left:100vw;width:100vh;height:100vw;transform:rotate(90deg);transform-origin:0 0}
+.land #hud{padding-block:4px}.land #hud span{display:none}
+.land #plays{width:calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));bottom:14px;grid-template-columns:148px 148px;justify-content:space-between;grid-auto-flow:column;grid-template-rows:auto auto;pointer-events:none}.land #plays button{pointer-events:auto;min-height:58px}
+.land #cue{top:30%}.land #ready{top:calc(50% + 22px);width:min(400px,100% - 336px);padding:12px 16px;gap:6px}.land #ready h2{font-size:26px}.land #ready #rline{font-size:16px}.land #rhow{display:none}
+.land #home{display:block}.land #home>div{min-height:100%;grid-template-columns:1.1fr 1fr;gap:12px 28px;padding-block:12px;align-content:safe center}.land h1{font-size:30px}.land .lab,.land legend{padding-bottom:2px}.land .col{gap:8px}.land #home p{font-size:15px}
+.land #board{min-height:0;height:0}.land #review>div{height:100%;grid-template-columns:minmax(0,1.3fr) minmax(260px,1fr)}.land #say{padding:14px 16px;gap:10px;overflow:auto}.land #say h2{font-size:26px}.land #say .go{position:sticky;bottom:0;flex:none}.land #map .row{padding:4px 16px}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="First-person view of the rink"></canvas>
+<div id="hud" hidden><div class="t"><b id="hname"></b><span id="hline"></span></div><button id="mute">Sound on</button><button id="quit">End</button></div>
+<div id="cue" hidden role="status"></div>
+<div id="ready" hidden><h2 id="rname"></h2><p id="rline"></p><p id="rhow"></p><div class="row diff" role="group" aria-label="Difficulty"><button class="lv" data-d="-1" aria-label="Easier">−</button><b class="big lvl" aria-live="polite"></b><button class="lv" data-d="1" aria-label="Harder">+</button></div><button class="go" id="go">Ready</button><label class="chk"><input type="checkbox" class="inv" id="inv-ready"><span>Invert look direction</span></label></div>
+<div id="plays" hidden></div>
+<div id="clock" hidden><i></i></div>
+
+<section id="home" class="sheet"><div>
+  <div class="col"><h1>Shoulder Check</h1>
+  <p>The puck is on its way. Look over your shoulders for pressure and the open man, then make the play.</p>
+  <fieldset id="posn"><legend>Position</legend>
+    <label><input type="radio" name="p" value="All" id="p-all" checked><span>All</span></label>
+    <label><input type="radio" name="p" value="Defense" id="p-d"><span>Defense</span></label>
+    <label><input type="radio" name="p" value="Wing" id="p-w"><span>Wing</span></label>
+    <label><input type="radio" name="p" value="Center" id="p-c"><span>Center</span></label></fieldset>
+  <div><p class="lab">Difficulty</p><div class="row" style="column-gap:20px"><div class="row diff" role="group" aria-label="Difficulty"><button class="lv" data-d="-1" aria-label="Easier">−</button><b class="big lvl" aria-live="polite"></b><button class="lv" data-d="1" aria-label="Harder">+</button></div><label class="chk"><input type="checkbox" id="auto"><span>Adjust as I play</span></label></div></div>
+  </div><div class="col">
+  <div class="row"><button class="go" id="start" disabled>Loading plays…</button><button id="full">Full screen</button></div>
+  <p id="nofull" role="status" hidden>This browser didn’t allow full screen here.</p>
+  <div class="row" style="column-gap:24px"><label class="chk" id="sidebox"><input type="checkbox" id="side"><span>Sideways layout</span></label><label class="chk"><input type="checkbox" class="inv" id="inv-home"><span>Invert look direction</span></label></div>
+  <p id="how"></p>
+  <p id="past" style="color:var(--mute)"></p>
+  <p style="color:var(--mute);font-size:14px">Skating and puck movement come from real games in the Stathletes Big Data Cup data.</p></div>
+</div></section>
+
+<section id="review" class="sheet" hidden><div>
+  <div id="map"><canvas id="board" aria-label="Overhead replay"></canvas><div class="row"><button id="again">Replay</button><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Replay time"></div></div>
+  <div id="say"><h2 id="verdict"></h2><p id="play"></p><p id="why"></p><p id="real"></p><ul id="marks"></ul><p id="prog" style="color:var(--mute)"></p><button class="go" id="next">Next puck</button></div>
+</div></section>
+
+<section id="done" class="sheet" hidden><div>
+  <h2 style="font-size:44px">Session done</h2>
+  <div class="nums" id="nums"></div>
+  <div><p style="font-weight:600">Good plays by situation</p><div id="bars"></div></div>
+  <p id="tip"></p>
+  <div class="row"><button class="go" id="more">Back to start</button></div>
+</div></section>
+
+<script src="sim.js"></script>
+<script src="../../three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
