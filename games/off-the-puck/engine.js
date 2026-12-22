@@ -8,7 +8,7 @@
     laneSquare: 0.95, laneEdge: 0.3, cleanPick: 0.75,       // interception chance: puck straight at the body / at full stick reach
     pokeR: 5.5, pokeFront: 1.8, pokeSide: 1.1, pokeBehind: 0.35, pokeBuild: 0.35, pokeClean: 0.45, // chances per second
     goalNear: 0.33, goalFar: 0.085, nearD: 20, farD: 52, crossMul: 1.4, screenMul: 1.35, crossY: 18, crossT: 1.2,
-    blockR: 1.9, blockP: 0.65, freezeP: 0.4
+    blockR: 1.9, blockP: 0.65, freezeP: 0.4, playOn: 6
   };
   const NET_BACK = NET_X + 3.7;
   const lvl = (G, s, a, b) => s.team === 1 ? lerp(a, b, (clamp(G.level, 1, 10) - 1) / 9) : 1;
@@ -191,10 +191,10 @@
       const a = (sx > 0 ? Math.PI : 0) + (G.rnd() - 0.5) * 2.6, v = 12 + G.rnd() * 20;
       p.last = g.id; g.cool = 0.5; loose(G, Math.cos(a) * v, Math.sin(a) * v); emit(G, 'rebound', { by: g.id }); return true;
     }
-    take(G, g, 'pickup'); if (crowd) end(G, 'freeze', { by: g.id });
+    take(G, g, 'pickup'); if (crowd && G.t > T.playOn) end(G, 'freeze', { by: g.id });
     return true;
   }
-  const cover = (G, g) => { if (nearFoe(G, g) < 12) end(G, 'freeze', { by: g.id }); };
+  const cover = (G, g) => { if (nearFoe(G, g) < 12 && G.t > T.playOn) end(G, 'freeze', { by: g.id }); };
   function pickup(G, dt) {
     const p = G.puck, sp = Math.hypot(p.vx, p.vy); let best = null, bd = 99;
     for (const s of G.skaters) {

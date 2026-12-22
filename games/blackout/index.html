@@ -53,7 +53,9 @@ body{--w:100vw;--h:100dvh}
 .team .us{color:var(--us)}.team .them{color:var(--them)}
 .scroll{flex:1;overflow:auto;min-height:0;display:grid;gap:8px;align-content:start;border-radius:4px}
 #top{display:flex;gap:14px;align-items:flex-start}#score{flex:none;min-width:76px;font-size:58px;font-weight:800;line-height:.86}#score small{font:400 14px Barlow,sans-serif;color:var(--mute);display:block;margin-top:7px;white-space:nowrap}
-#from{font-size:14px}#from a{color:var(--ice)}#notice b{font-weight:600;color:var(--ice)}
+#from{font-size:14px}#from a{color:var(--ice)}#after{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#after button{min-height:50px;padding-inline:4px;font-size:17px;white-space:nowrap}#after .go{font-size:22px}
+.wide #after{grid-template-columns:1fr 1fr}.wide #after .go{grid-column:1/-1}.low #after button{min-height:44px}
+#notice b{font-weight:600;color:var(--ice)}
 
 /* wide screens: controls beside the rink */
 .wide #app{grid-template:auto minmax(0,1fr)/minmax(0,1fr) calc(clamp(270px,calc(var(--w)*0.27),350px) + var(--r))}
@@ -77,7 +79,6 @@ body{--w:100vw;--h:100dvh}
   .wide.low #home>div{padding-block:10px;gap:8px}
   .wide.low #home .go{min-height:46px;font-size:24px}
   .wide.low #home p{font-size:14px;line-height:1.3}
-  .wide.low #reveal button{white-space:nowrap;padding-inline:8px;font-size:18px}
   .wide.low #intro{display:none}
   .wide.low #watch h2{font-size:30px}
   .wide.low #watch p{font-size:15px;line-height:1.3}
@@ -87,7 +88,7 @@ body{--w:100vw;--h:100dvh}
   .wide.low #ask h2{font-size:20px}
   .wide.low #ask #hint{display:none}
   .wide.low .team{min-height:44px;padding-inline:4px;gap:6px;font-size:14px}
-@media(max-width:480px){body:not(.wide) #bar .num span{display:none}#bar .num{font-size:18px}#bar .num span{font-size:14px;margin-left:5px}#bar button{padding-inline:10px;font-size:16px}}
+@media(max-width:480px){#bar .num{font-size:18px}#bar .num span{font-size:14px;margin-left:5px}#bar button{padding-inline:10px;font-size:16px}}
 
 /* home */
 .home #app{display:block}.home #bar,.home #panel{display:none}
@@ -112,6 +113,13 @@ fieldset input:checked+span{border-color:var(--ice);box-shadow:inset 0 0 0 1px v
   .wide #home{align-items:center;background:linear-gradient(90deg,var(--bg) 30%,#0a0c10e0 38%,#0a0c1000 56%)}
   .wide #home>div{width:min(430px,calc(var(--w)*0.46));margin:auto 0;padding-left:calc(40px + var(--l));gap:18px}
 
+/* pause menu */
+#pause{position:fixed;inset:0;z-index:2;overflow:auto;display:flex;background:#0a0c10e6}
+#pause>div{width:min(380px,100%);margin:auto;padding:calc(14px + var(--t)) 18px calc(14px + var(--b));display:grid;gap:12px}
+#pause h2{font-size:40px;font-weight:800;text-align:center}
+#lvl3{flex:1;text-align:center;font-size:22px;line-height:1.1}#lvl3 span{display:block;font:400 14px/1.3 Barlow,sans-serif;color:var(--mute)}
+.low #pause>div{gap:8px}.low #pause h2{font-size:30px}
+
 /* summary */
 #done{position:fixed;inset:0;overflow:auto;background:var(--bg);display:flex}
 #done>div{width:min(620px,100%);margin:auto;padding:calc(24px + var(--t)) 18px calc(24px + var(--b));display:grid;gap:22px}
@@ -127,7 +135,7 @@ fieldset input:checked+span{border-color:var(--ice);box-shadow:inset 0 0 0 1px v
 <main id="app">
   <header id="bar">
     <div class="num" id="where"></div>
-    <button class="turn" hidden></button><button class="full" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button><button id="mute">Sound on</button><button id="quit">End</button>
+    <button class="full" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button><button id="pausebtn">Pause</button>
     <div id="pips" aria-hidden="true"></div>
   </header>
   <div id="stage"><canvas id="rink" aria-label="Hockey rink seen from above"></canvas></div>
@@ -150,10 +158,18 @@ fieldset input:checked+span{border-color:var(--ice);box-shadow:inset 0 0 0 1px v
         <p id="notice"></p>
         <p id="from" class="mute"><span id="pname"></span>Read more: <a id="src" target="_blank" rel="noopener"></a></p>
       </div>
-      <div class="row even"><button id="replay" style="min-height:50px">Replay the look</button><button class="go" id="next">Next</button></div>
+      <div id="after"><button id="replay">Replay the look</button><button id="retry">Play it again</button><button class="go" id="next">Next</button></div>
     </section>
   </div>
 </main>
+
+<section id="pause" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden><div>
+  <h2 id="ptitle">Paused</h2>
+  <button class="go" id="resume">Resume</button>
+  <div class="row"><button class="sq" id="down3" aria-label="Lower level">−</button><div class="num" id="lvl3" role="status"></div><button class="sq" id="up3" aria-label="Higher level">+</button></div>
+  <div class="row even"><button class="turn" hidden></button><button id="mute">Sound on</button></div>
+  <button id="quit">End session</button>
+</div></section>
 
 <section id="home"><nav><button class="turn" hidden></button><button class="full" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button></nav><div>
   <h1>Blackout</h1>

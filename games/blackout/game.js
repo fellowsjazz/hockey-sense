@@ -23,7 +23,7 @@ const thunk = () => { knock(120, 0.4, 0.9, 'sine'); knock(340, 0.06, 0.35, 'squa
 
 /* ---------- state ---------- */
 const view = window.Rink.create(V);
-const s = { phase: 'home', clock: 0, light: 1, round: null, n: 0, active: 'us', guesses: [], carry: null, tally: [], recent: [], result: null, startLevel: 1 };
+const s = { phase: 'home', clock: 0, light: 1, round: null, n: 0, active: 'us', guesses: [], carry: null, tally: [], recent: [], result: null, retry: false, paused: 0, startLevel: 1 };
 let drag = null, demo = null;
 const show = id => { for (const k of ['watch', 'ask', 'reveal']) $(k).hidden = k !== id; };
 function phase(p) { s.phase = p; s.clock = 0; document.body.classList.toggle('answer', p === 'answer'); }
@@ -33,7 +33,7 @@ function size() {
   const w = innerWidth, h = innerHeight, upright = h > w && w < 600, turned = upright && !!save.side, W = turned ? h : w, H = turned ? w : h, c = document.body.classList;
   c.toggle('turned', turned); c.toggle('wide', W / H >= 1.05); c.toggle('tall', H >= 560); c.toggle('low', H < 560);
   document.body.style.setProperty('--w', W + 'px'); document.body.style.setProperty('--h', H + 'px'); view.turned = turned; view.upright = W / H < 1.05;
-  document.querySelectorAll('.turn').forEach(b => { b.hidden = !upright; b.textContent = turned ? 'Upright' : 'Sideways'; b.setAttribute('aria-label', turned ? 'Use the upright layout' : 'Use the sideways layout'); });
+  document.querySelectorAll('.turn').forEach(b => { b.hidden = !upright; b.textContent = turned ? 'Turn upright' : 'Turn sideways'; b.setAttribute('aria-label', turned ? 'Use the upright layout' : 'Use the sideways layout'); });
   view.resize();
 }
 addEventListener('resize', size);
@@ -77,7 +77,7 @@ function start() {
   page('play'); deal();
 }
 function deal() {
-  s.n++; s.round = B.make(save.level, { mode: save.mode === 'mix' ? undefined : save.mode, avoid: save.used });
+  s.n++; s.retry = false; s.round = B.make(save.level, { mode: save.mode === 'mix' ? undefined : save.mode, avoid: save.used });
   save.used = [...save.used, s.round.play.id].slice(-28); keep(); view.setWindow(s.round.win); ready();
 }
 function ready() {
@@ -87,7 +87,8 @@ function ready() {
   const mine = s.round.play.side === 'attack';
   $('cue').textContent = mine ? 'Your team has the puck' : 'They have the puck';
   $('cue2').textContent = (s.round.play.situation ? s.round.play.situation + ' ' : '') + (s.n === 1 ? 'You are blue. ' : '') + `Your team attacks ${view.portrait ? 'up the screen' : 'to the right'}. ` + (s.n === 1 ? `You get about ${s.round.spec.glimpse.toFixed(1).replace('.0', '')} seconds to look. The question comes after the lights go out.` : '');
-  $('lvl2').textContent = 'Level ' + s.round.level; $('down2').disabled = save.level <= 1 || !has(save.level - 1, save.mode); $('up2').disabled = save.level >= 10; $('lv2').hidden = false;
+  if (s.retry) $('cue2').textContent = 'Same play again. This try doesn’t count toward your score.';
+  $('lvl2').textContent = 'Level ' + s.round.level; $('down2').disabled = save.level <= 1 || !has(save.level - 1, save.mode); $('up2').disabled = save.level >= 10; $('lv2').hidden = s.retry;
   $('go').hidden = false; $('go').focus({ preventScroll: true });
 }
 function look() { if (s.phase !== 'ready') return; wake(); $('go').hidden = $('lv2').hidden = true; phase('look'); $('cue').textContent = 'Look'; $('cue2').textContent = ''; }
@@ -102,7 +103,7 @@ function ask() {
   s.active = r.count && r.count.us ? 'us' : 'them';
   $('prompt').textContent = r.prompt; $('tray').hidden = $('lock').hidden = $('remove').hidden = open; $('rest').textContent = open ? 'Don’t know' : 'Skip the rest';
   $('hint').textContent = open ? 'Tap the spot from memory. One tap answers.' : r.mode === 'ahead' ? 'The puck is where the lights cut.' : 'Tap the ice to place. Drag to adjust.';
-  $('hint').hidden = !open && document.body.classList.contains('low'); if (!open) tray();
+  if (!open) tray();
 }
 function tray() {
   for (const t of ['us', 'them']) {
@@ -150,17 +151,37 @@ function submit(answer) {
   if (s.phase !== 'answer') return;
   const r = s.round, g = B.grade(r, answer); drag = null; s.carry = null; s.result = g; s.answer = answer;
   const secs = (performance.now() - s.asked) / 1000, puck = B.snapshot(r, r.askAt).puck;
-  s.tally.push({ mode: r.mode, score: g.score, good: g.good, ft: g.ft, secs, level: r.level, answered: !!answer && (!Array.isArray(answer) || answer.length > 0),
+  if (!s.retry) s.tally.push({ mode: r.mode, score: g.score, good: g.good, ft: g.ft, secs, level: r.level, answered: !!answer && (!Array.isArray(answer) || answer.length > 0),
     marks: (g.marks || []).map(m => ({ team: m.team, ft: m.ft, blank: !m.guess, far: Math.hypot(m.truth.x - puck.x, m.truth.y - puck.y) > 35 })) });
-  s.recent.push(g); const was = save.level, to = save.auto ? fit(B.nextLevel(save.level, s.recent)) : was; if (to !== was) { save.level = to; s.recent = []; } keep();
+  if (!s.retry) s.recent.push(g);
+  const was = save.level, to = save.auto && !s.retry ? fit(B.nextLevel(save.level, s.recent)) : was; if (to !== was) { save.level = to; s.recent = []; } keep();
   phase('reveal'); show('reveal'); bar();
-  $('score').textContent = Math.round(g.score); const sm = document.createElement('small'); sm.textContent = g.ft != null && r.mode !== 'open' ? `off by ${Math.round(g.ft)} ft` : 'out of 100'; $('score').append(sm);
+  $('score').textContent = Math.round(g.score); const sm = document.createElement('small'); sm.textContent = s.retry ? `first try ${Math.round(s.tally.at(-1).score)}` : g.ft != null && r.mode !== 'open' ? `off by ${Math.round(g.ft)} ft` : 'out of 100'; $('score').append(sm);
   $('line').textContent = g.line; $('notice').innerHTML = '<b>What to notice:</b> '; $('notice').append(r.play.key + (to !== was ? ` Next round is level ${to}.` : ''));
-  $('pname').textContent = r.play.name + '. '; $('src').textContent = r.play.source.title; $('src').href = r.play.source.url; $('words').scrollTop = 0; $('next').textContent = s.n >= ROUNDS ? 'See results' : 'Next'; $('replay').textContent = 'Replay the look'; $('next').focus({ preventScroll: true });
+  $('pname').textContent = r.play.name + '. '; $('src').textContent = r.play.source.title; $('src').href = r.play.source.url; $('words').scrollTop = 0; $('next').textContent = s.n >= ROUNDS ? 'See results' : 'Next'; $('next').focus({ preventScroll: true });
   setTimeout(() => s.phase === 'reveal' && knock(g.good ? 880 : 300, 0.12, 0.35), 200);
 }
 function next() { if (s.phase !== 'reveal' && s.phase !== 'replay') return; s.n >= ROUNDS ? done() : deal(); }
-function replay() { if (s.phase !== 'reveal' && s.phase !== 'replay') return; wake(); phase('replay'); $('replay').textContent = 'Play it again'; }
+function replay() { if (s.phase !== 'reveal' && s.phase !== 'replay') return; wake(); phase('replay'); }
+
+// The same play, question and cut again. The answer has been seen, so it changes no score, round count or level.
+function retry() { if (s.phase !== 'reveal' && s.phase !== 'replay') return; s.retry = true; ready(); }
+
+/* ---------- pause ---------- */
+function pause() {
+  if (s.paused || !['ready', 'look', 'dark', 'answer', 'reveal', 'replay'].includes(s.phase)) return;
+  if (s.phase === 'look' || s.phase === 'dark') ready(); // no free look at a frozen play: it starts over from the card
+  s.paused = performance.now(); drag = null; pauseLevel(); $('app').inert = true; $('pause').hidden = false; $('resume').focus({ preventScroll: true });
+}
+function unpause() {
+  if (!s.paused) return; s.asked += performance.now() - s.paused; s.paused = 0; $('pause').hidden = true; $('app').inert = false;
+  if (s.phase === 'ready') $('go').focus({ preventScroll: true });
+}
+function pauseLevel() {
+  $('lvl3').textContent = 'Level ' + save.level; const w = document.createElement('span');
+  w.textContent = s.phase === 'ready' && !s.retry ? B.levelSpec(save.level).words : 'From the next play'; $('lvl3').append(w);
+  $('down3').disabled = save.level <= 1 || !has(save.level - 1, save.mode); $('up3').disabled = save.level >= 10;
+}
 
 /* ---------- summary ---------- */
 function tipFor(t) {
@@ -239,13 +260,14 @@ function scene(dt) {
 }
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; s.clock += dt;
+  requestAnimationFrame(frame); const dt = s.paused ? 0 : Math.min(0.05, (now - last) / 1000 || 0); last = now; s.clock += dt;
   const sc = scene(dt); if (sc) view.draw({ ...sc, pulse: still ? 0 : now / 1000 });
 }
 
 /* ---------- controls ---------- */
 $('start').onclick = $('again').onclick = start; $('tohome').onclick = home;
-$('quit').onclick = () => s.tally.length ? done() : home();
+$('pausebtn').onclick = pause; $('resume').onclick = unpause; $('retry').onclick = retry;
+$('quit').onclick = () => { unpause(); s.tally.length ? done() : home(); };
 $('lock').onclick = () => submit(s.guesses.map(({ team, x, y }) => ({ team, x, y })));
 $('rest').onclick = () => submit(s.round.mode === 'open' ? null : s.guesses.map(({ team, x, y }) => ({ team, x, y })));
 $('remove').onclick = removeMark; $('t-us').onclick = () => team('us'); $('t-them').onclick = () => team('them');
@@ -254,13 +276,16 @@ document.querySelectorAll('.turn').forEach(b => b.onclick = () => { save.side = 
 // Difficulty: on the home screen, and between plays. Changing it between plays deals the same round again at the new level.
 const step = d => { save.level = clamp(save.level + d, 1, 10); keep(); };
 $('up').onclick = () => { step(1); home(); }; $('down').onclick = () => { step(-1); home(); };
-const relevel = d => { if (s.phase !== 'ready') return; step(d); s.recent = []; s.n--; deal(); };
+const relevel = d => { step(d); s.recent = []; if (s.phase === 'ready' && !s.retry) { s.n--; deal(); } if (s.paused) pauseLevel(); };
+$('up3').onclick = () => relevel(1); $('down3').onclick = () => relevel(-1);
 $('up2').onclick = () => relevel(1); $('down2').onclick = () => relevel(-1);
 $('auto').onchange = e => { save.auto = e.target.checked; keep(); };
 $('modes').onchange = e => { save.mode = e.target.value; save.level = fit(save.level); keep(); home(); };
 const sound = () => $('mute').textContent = save.sound ? 'Sound on' : 'Sound off'; $('mute').onclick = () => { save.sound = !save.sound; wake(); keep(); sound(); }; sound();
 addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toLowerCase(), onButton = e.target.closest && e.target.closest('button');
+  if (k === 'p' || k === 'escape') return s.paused ? unpause() : pause();
+  if (s.paused) return;
   if (s.phase === 'answer') {
     if (k === 'q' || k === '1') team('us'); else if (k === 'w' || k === '2') team('them'); else if (k === 'backspace' || k === 'delete') { e.preventDefault(); removeMark(); }
     else if (k === 'enter' && !onButton && !$('lock').disabled && !$('lock').hidden) { e.preventDefault(); $('lock').click(); }

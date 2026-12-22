@@ -96,9 +96,11 @@
 
   /* ---- a session ---- */
   function begin() { wake(); if (save.full && canFull) setFull(true, true); S.items = Plays.session({ role: save.role, level: save.level, n: SHIFTS, seed: seed() }); S.n = 0; S.done = []; S.recent = []; shift(); }
-  function shift() {
-    const it = S.items[S.n], G = S.G = Plays.make({ ...it, level: save.level }); S.tr = Read.start(G); S.result = null; S.live = null; S.ev = 0; callT = G.callT; S.count = 3; S.wait = true; $('drop').hidden = false; $('tick').hidden = true; S.after = 0; acc = 0;
-    $('who').textContent = 'You are the ' + ROLE[G.me.role]; $('line').textContent = G.line; $('goal').textContent = G.goal; $('tick').textContent = 3; $('count').textContent = `Shift ${S.n + 1}/${S.items.length}`;
+  // again: the same shift from the same start. It gets a review, but only the first try counts.
+  function shift(again = false) {
+    S.again = again; if (!again) S.level = save.level;
+    const it = S.items[S.n], G = S.G = Plays.make({ ...it, level: S.level }); S.tr = Read.start(G); S.result = null; S.live = null; S.ev = 0; callT = G.callT; S.count = 3; S.wait = true; $('drop').hidden = false; $('tick').hidden = true; S.after = 0; acc = 0;
+    $('who').textContent = 'You are the ' + ROLE[G.me.role]; $('line').textContent = G.line; $('goal').textContent = G.goal; $('tick').textContent = 3; $('count').textContent = again ? 'Another try' : `Shift ${S.n + 1}/${S.items.length}`;
     hud(); show(save.taps || !Input.touch && save.seen ? 'count' : 'intro');
   }
   let hudT = 0;
@@ -115,9 +117,9 @@
   /* ---- review ---- */
   const rp = { t: 0, end: 0, play: true, hold: 0, m: null };
   function review() {
-    const G = S.G, R = S.result = Read.finish(S.tr, G); S.done.push(R); if (G.t >= 5) S.recent.push(R.score); // a play that ends at once says little about level
-    if (save.auto && S.recent.length >= 3) { const l = Plays.nextLevel(save.level, S.recent); if (l !== save.level) { S.levelNote = l > save.level ? `Moving up to level ${l}.` : `Dropping to level ${l}.`; save.level = l; S.recent = []; store(); labels(); } else S.levelNote = ''; } else S.levelNote = '';
-    $('score').textContent = Math.round(R.score); $('headline').textContent = R.headline; $('ended').textContent = `${END[G.over.type] || ''} ${S.levelNote}`;
+    const G = S.G, R = S.result = Read.finish(S.tr, G); if (!S.again) { S.done.push(R); if (G.t >= 5) S.recent.push(R.score); } // a play that ends at once says little about level
+    if (!S.again && save.auto && S.recent.length >= 3) { const l = Plays.nextLevel(save.level, S.recent); if (l !== save.level) { S.levelNote = l > save.level ? `Moving up to level ${l}.` : `Dropping to level ${l}.`; save.level = l; S.recent = []; store(); labels(); } else S.levelNote = ''; } else S.levelNote = '';
+    $('score').textContent = Math.round(R.score); $('headline').textContent = R.headline; $('ended').textContent = S.again ? `First try: ${Math.round(S.done[S.done.length - 1].score)}. Only that one counts.` : `${END[G.over.type] || ''} ${S.levelNote}`;
     const ms = R.moments; $('tabs').replaceChildren(...ms.map((m, i) => { const b = document.createElement('button'); b.id = 'm' + i; b.className = m.good ? 'good' : 'bad'; b.textContent = '0:' + String(Math.floor(m.t)).padStart(2, '0'); b.setAttribute('aria-label', `${m.good ? 'Good play' : 'Work on this'} at ${Math.round(m.t)} seconds: ${m.title}`); b.onclick = () => pick(m); return b; }));
     $('parts').innerHTML = R.parts.map(bar).join(''); $('looks').hidden = R.parts.some(p => p.key === 'scan'); $('looks').textContent = `You looked away from the puck ${R.looks.count} ${R.looks.count === 1 ? 'time' : 'times'}.`;
     $('next').textContent = S.n + 1 < S.items.length ? 'Next shift' : 'See your session';
@@ -179,12 +181,12 @@
 
   /* ---- wiring ---- */
   Render.init(view); Input.init(view, { onPause: pause, onDevice: device });
-  $('start').onclick = begin; $('next').onclick = next; $('more').onclick = home; $('stop').onclick = pause; $('resume').onclick = resume;
+  $('start').onclick = begin; $('next').onclick = next; $('retry').onclick = () => { wake(); shift(true); }; $('more').onclick = home; $('stop').onclick = pause; $('resume').onclick = resume;
   $('quit').onclick = () => S.done.length ? summary() : home();
   $('gotit').onclick = () => { wake(); save.seen = true; if (Input.touch) save.taps = true; store(); show('count'); };
   $('drop').onclick = () => { wake(); S.wait = false; $('drop').hidden = true; $('tick').hidden = false; $('drop').blur(); hit(300, .05, .12, 0); };
   // A change counts at once, even mid-shift, and restarts the run of scores that moves the level.
-  const lv = d => () => { save.level = C.clamp(save.level + d, 1, 10); S.recent = []; if (S.G && S.screen === 'pause') S.G.level = save.level; store(); labels(); };
+  const lv = d => () => { save.level = C.clamp(save.level + d, 1, 10); S.recent = []; S.level = save.level; if (S.G && S.screen === 'pause') S.G.level = save.level; store(); labels(); };
   document.querySelectorAll('.down').forEach(b => b.onclick = lv(-1)); document.querySelectorAll('.up').forEach(b => b.onclick = lv(1));
   document.querySelectorAll('.auto input').forEach(e => e.onchange = () => { save.auto = e.checked; S.recent = []; store(); labels(); });
   $('posn').onchange = e => { save.role = e.target.value; store(); attract(); };

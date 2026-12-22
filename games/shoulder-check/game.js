@@ -3,17 +3,21 @@ const $ = id => document.getElementById(id), { pos, wrap, ang, pol, lerp } = Sim
 const REPS = window.HS?.reps || 20, touch = matchMedia('(pointer:coarse)').matches, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- screen shape: upright, sideways, or turned by us when the phone won't rotate ---------- */
-let W = innerWidth, H = innerHeight, turned = false;
+let W = innerWidth, H = innerHeight, turned = false, upright = false; // turned: a sideways game on an upright screen; upright: the reverse
 function shape() {
   turned = !!save.sideways && innerHeight > innerWidth && innerWidth < 600;
-  [W, H] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
-  const c = document.documentElement.classList, land = W > H && H < 520; c.toggle('turned', turned); c.toggle('land', land); c.toggle('tall', !land && W <= 760);
+  if (innerHeight >= innerWidth && save.upright) save.upright = false; // the phone itself is upright again
+  upright = !!save.upright && innerHeight < 600;
+  [W, H] = turned || upright ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+  const c = document.documentElement.classList, land = W > H && H < 520; c.toggle('turned', turned); c.toggle('upright', upright); c.toggle('land', land); c.toggle('tall', !land && W <= 760);
 }
-const at = e => turned ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
-addEventListener('resize', shape);
+const at = e => turned ? { x: e.clientY, y: innerWidth - e.clientX } : upright ? { x: innerHeight - e.clientY, y: e.clientX } : { x: e.clientX, y: e.clientY };
+addEventListener('resize', () => { shape(); orient(); });
+function setSideways(on) { save.sideways = on; save.upright = !on && innerWidth > innerHeight; keep(); shape(); orient(); }
+function orient() { $('side').checked = save.sideways; $('orient').hidden = !touch || Math.min(innerWidth, innerHeight) >= 600; document.querySelectorAll('[name=o]').forEach(r => r.checked = (r.value === 'side') === W > H); }
 
 /* ---------- saved progress (this browser only) ---------- */
-let save = { level: 1, posn: 'All', sound: true, invert: false, sideways: false, auto: true, full: false, sessions: [] };
+let save = { level: 1, posn: 'All', sound: true, invert: false, sideways: false, upright: false, auto: true, full: false, sessions: [] };
 try { save = { ...save, ...JSON.parse(localStorage.getItem('shoulder-check') || '{}') }; } catch {}
 shape();
 const keep = () => { try { localStorage.setItem('shoulder-check', JSON.stringify(save)); } catch {} };
@@ -113,7 +117,9 @@ function look(p, a, pitch) {
   cam.aspect = asp; cam.fov = 2 * Math.atan(Math.tan(hfov / 2) / asp) * 180 / Math.PI; cam.updateProjectionMatrix();
   cam.position.set(p.x, 5.7, p.y); cam.lookAt(p.x + Math.cos(a) * 10, 5.7 + Math.tan(pitch) * 10, p.y + Math.sin(a) * 10);
 }
+let retry = false, paused = false;
 function nextRep() {
+  retry = false;
   const S = Sim.SITUATIONS, keys = Object.keys(S).filter(k => save.posn === 'All' || S[k].role === save.posn);
   if (!deck.length) deck = [...keys, ...keys].sort(() => Math.random() - 0.5);
   rep = Sim.make(deck.pop(), save.level, Math.random, seen); seen.push(rep.clip); if (seen.length > 60) seen.shift(); deal();
@@ -121,7 +127,7 @@ function nextRep() {
 // Set up the current puck and wait for Ready.
 function deal() {
   const S = Sim.SITUATIONS; cast(rep); levels();
-  t = 0; yaw = want = 0; gaze = []; pick = null; fired = 0; closeAt = 0; bobble = rel = false; aim = null; waiting = true; mode = 'live';
+  t = 0; yaw = want = 0; gaze = []; pick = null; paused = false; $('menu').hidden = true; fired = 0; closeAt = 0; bobble = rel = false; aim = null; waiting = true; mode = 'live';
   $('review').hidden = $('home').hidden = $('done').hidden = true; $('hud').hidden = $('plays').hidden = false; $('clock').hidden = true;
   $('hname').textContent = S[rep.key].name; $('hline').textContent = S[rep.key].line;
   $('plays').innerHTML = rep.options.map((o, i) => `<button data-i="${i}">${o.label}<small>${touch ? (o.mate ? o.mate : 'space') : (o.mate ? o.mate + ', ' : '') + 'key ' + (i + 1)}</small></button>`).join('');
@@ -131,9 +137,10 @@ function deal() {
 }
 let cueT; function cue(s, ms) { $('cue').textContent = s; $('cue').hidden = false; clearTimeout(cueT); cueT = setTimeout(() => $('cue').hidden = true, ms); }
 function choose(i) {
-  if (mode !== 'live' || waiting || fired || !rep.options[i]) return; pick = rep.options[i];
+  if (mode !== 'live' || waiting || paused || fired || !rep.options[i]) return; pick = rep.options[i];
   document.querySelectorAll('#plays button').forEach((b, k) => b.classList.toggle('pick', k === i));
 }
+let tilt = 0;
 function live(dt) {
   if (waiting) want = 0; else t += dt;
   const me = pos(rep, rep.me, t), pk = Sim.puck(rep, t), arrived = t >= rep.T;
@@ -148,7 +155,7 @@ function live(dt) {
   }
   if (arrived && !fired) { $('clock').firstChild.style.transform = `scaleX(${Math.max(0, (closeAt - t) / rep.window)})`; if (pick || t > closeAt) { fired = t; aim = pick ? pick.to : pol(me, base, 8); if (pick) knock(1100, 0.06, 0.6); $('clock').hidden = true; } }
   let q = pk; if (fired) { const k = Math.min(1, (t - fired) / 0.7), end = pick && (pick.kind === 'chip' ? 1 : pick.p) >= 0.5 ? aim : stolen(); q = { x: lerp(pk.x, end.x, k), y: lerp(pk.y, end.y, k) }; }
-  puckMesh.position.set(q.x, 0.12, q.y); place(t); look(me, a, arrived ? -0.12 : -0.2 + Math.min(0.1, Math.abs(yaw) * 0.12));
+  puckMesh.position.set(q.x, 0.12, q.y); place(t); tilt = arrived ? -0.12 : -0.2 + Math.min(0.1, Math.abs(yaw) * 0.12); look(me, a, tilt);
   stick.position.set(me.x, 0, me.y); stick.rotation.y = -(arrived ? base : ang(me, pk)); stick.visible = !fired;
   rep.options.forEach((o, i) => { const p = o.mate ? pos(rep, rep.mates.find(m => m.id === o.mate), t) : o.to; rings[i].visible = !o.mate; rings[i].position.set(p.x, 0.06, p.y); });
   if (fired && t > fired + 0.95) finish();
@@ -160,10 +167,10 @@ function stolen() { const id = pick ? pick.who : 'F1'; return pos(rep, rep.foes.
 const say = o => sayAs({ kind: o.kind, label: o.label.replace('Short', 'Near') });
 const sayAs = o => o.kind === 'skate' ? 'skating it' : o.kind === 'chip' ? 'getting rid of it' : o.label === 'Partner' ? 'your partner' : /D$/.test(o.label) ? 'the ' + o.label.toLowerCase().replace(/d$/, 'D') : 'the ' + o.label.toLowerCase() + (/middle/i.test(o.label) ? '' : ' side');
 function finish() {
-  mode = 'review'; n++; const r = Sim.review(rep, gaze, hfov), best = rep.options.find(o => o.id === rep.best), g = pick ? pick.grade : 'late', good = g === 'best' || g === 'good';
-  rep.r = r; tally.push({ key: rep.key, looked: r.looked, area: r.rightArea, good }); recent.push(good && r.looked); if (recent.length > 5) recent.shift();
+  mode = 'review'; if (!retry) n++; const r = Sim.review(rep, gaze, hfov), best = rep.options.find(o => o.id === rep.best), g = pick ? pick.grade : 'late', good = g === 'best' || g === 'good';
+  rep.r = r; if (!retry) { tally.push({ key: rep.key, looked: r.looked, area: r.rightArea, good }); recent.push(good && r.looked); } if (recent.length > 5) recent.shift();
   let moved = ''; const hits = recent.filter(Boolean).length;
-  if (!save.auto) recent = []; else if (recent.length === 5 && hits >= 4 && save.level < 10) { save.level++; recent = []; moved = `Moving up to level ${save.level}: less time from here.`; } else if (recent.length === 5 && hits <= 1 && save.level > 1) { save.level--; recent = []; moved = `Dropping to level ${save.level} for a bit more time.`; }
+  if (retry) ; else if (!save.auto) recent = []; else if (recent.length === 5 && hits >= 4 && save.level < 10) { save.level++; recent = []; moved = `Moving up to level ${save.level}: less time from here.`; } else if (recent.length === 5 && hits <= 1 && save.level > 1) { save.level--; recent = []; moved = `Dropping to level ${save.level} for a bit more time.`; }
   keep();
   $('verdict').textContent = { best: 'Best play', good: 'Good play', ok: 'There was a better play', bad: pick && pick.kind === 'chip' ? 'Gave the puck away' : 'Risky play', late: 'Too slow, you lost it' }[g];
   const up = o => Math.round((o.to.x - rep.me.at.x) / 5) * 5, pct = o => Math.round(o.p * 20) * 5;
@@ -176,7 +183,7 @@ function finish() {
   $('marks').innerHTML = row(r.looked, r.looked ? `You looked ${r.looks === 1 ? 'once' : r.looks + ' times'}` : 'You never looked away', r.looked ? 'before the puck reached you.' : 'Take at least one look before the puck arrives.')
     + row(r.sawPressure, r.sawPressure ? 'You saw the pressure' : 'You missed the pressure', 'The first opponent is marked 1 on the replay.')
     + row(r.sawBest, r.sawBest ? 'You saw the best option' : 'You missed the best option', 'It’s outlined in blue on the replay.') + (bobble ? row(false, 'Eyes were off the puck', 'when it arrived, which cost you time.') : '');
-  $('prog').textContent = moved || `Puck ${n} of ${REPS}, level ${save.level}`; $('next').textContent = n >= REPS ? 'See results' : 'Next puck';
+  $('prog').textContent = retry ? 'You had already seen the answer, so this try doesn’t count toward your score.' : moved || `Puck ${n} of ${REPS}, level ${save.level}`; $('next').textContent = n >= REPS ? 'See results' : 'Next puck';
   for (const i of ['hud', 'plays', 'clock', 'cue']) $(i).hidden = true; $('review').hidden = false; $('review').scrollTop = 0; $('next').focus({ preventScroll: true }); rt = 0; playing = true;
 }
 let rt = 0, playing = false;
@@ -203,12 +210,12 @@ function done() {
   $('nums').innerHTML = [[a, 'looked before the puck arrived'], [b, 'saw both the pressure and the best option'], [c, 'made a good play']].map(([v, s]) => `<div><b class="big">${v}%</b>${s}</div>`).join('');
   $('bars').innerHTML = Object.keys(Sim.SITUATIONS).map(k => { const x = tally.filter(q => q.key === k); if (!x.length) return ''; const v = x.filter(q => q.good).length; return `<div class="bar"><span>${Sim.SITUATIONS[k].name}</span><i><i style="width:${v / x.length * 100}%"></i></i><span>${v} of ${x.length}</span></div>`; }).join('');
   $('tip').textContent = a < 70 ? 'Next time, work on one thing: a quick look over a shoulder on every puck.' : b < 60 ? 'You’re looking. Now aim it: find the nearest opponent first, then your outlets.' : c < 60 ? 'You’re seeing the ice. Pick your play before the puck arrives.' : 'Strong session. Take the same habit to your next skate.';
-  for (const i of ['review', 'hud', 'plays', 'clock', 'home', 'cue', 'ready']) $(i).hidden = true; $('done').hidden = false;
+  for (const i of ['review', 'hud', 'plays', 'clock', 'home', 'cue', 'ready', 'menu']) $(i).hidden = true; $('done').hidden = false;
 }
 function home() {
-  mode = 'home'; for (const i of ['review', 'hud', 'plays', 'clock', 'done', 'cue', 'ready']) $(i).hidden = true; $('home').hidden = false; levels(); $('auto').checked = save.auto;
+  mode = 'home'; for (const i of ['review', 'hud', 'plays', 'clock', 'done', 'cue', 'ready', 'menu']) $(i).hidden = true; $('home').hidden = false; levels(); $('auto').checked = save.auto;
   document.querySelectorAll('.inv').forEach(o => o.checked = save.invert);
-  document.querySelectorAll('[name=p]').forEach(r => r.checked = r.value === save.posn); $('mute').textContent = save.sound ? 'Sound on' : 'Sound off';
+  document.querySelectorAll('[name=p]').forEach(r => r.checked = r.value === save.posn);
   $('how').textContent = touch ? (save.invert ? 'Swipe left to look left;' : 'Swipe left to look right, like dragging the rink;') + ' let go to look back at the puck. Tap a play at any time. It goes when the puck arrives.' : 'Move the mouse left or right to turn your head, or hold A and D. Press 1 to 4 or click a play at any time. It goes when the puck arrives.';
   const s = save.sessions.at(-1); $('past').textContent = s ? `Last session: looked on ${s.looked}% of pucks, good play on ${s.good}%.` : `A session is ${REPS} pucks, about 10 minutes.`;
   if (!rep || !demo) { rep = Sim.make('middle', 1); cast(rep); demo = true; }
@@ -223,8 +230,8 @@ function setLevel(l) {
 
 /* ---------- controls ---------- */
 const MAX = 2.6, V = $('view'); let drag = null;
-V.addEventListener('pointerdown', e => { if (mode === 'live' && !waiting) { drag = { x: at(e).x, m: 0, w: want }; V.setPointerCapture(e.pointerId); } });
-V.addEventListener('pointermove', e => { if (mode !== 'live') return; if (e.pointerType === 'mouse') { const k = at(e).x / W * 2 - 1; want = (save.invert ? -1 : 1) * Math.sign(k) * Math.max(0, Math.abs(k) - 0.08) / 0.92 * MAX; } else if (drag) { const dx = at(e).x - drag.x; drag.m = Math.max(drag.m, Math.abs(dx)); want = Math.max(-MAX, Math.min(MAX, drag.w + (save.invert ? 1 : -1) * dx / Math.min(W, 700) * 5.2)); } });
+V.addEventListener('pointerdown', e => { if (mode === 'live' && !waiting && !paused) { drag = { x: at(e).x, m: 0, w: want }; V.setPointerCapture(e.pointerId); } });
+V.addEventListener('pointermove', e => { if (mode !== 'live' || paused) return; if (e.pointerType === 'mouse') { const k = at(e).x / W * 2 - 1; want = (save.invert ? -1 : 1) * Math.sign(k) * Math.max(0, Math.abs(k) - 0.08) / 0.92 * MAX; } else if (drag) { const dx = at(e).x - drag.x; drag.m = Math.max(drag.m, Math.abs(dx)); want = Math.max(-MAX, Math.min(MAX, drag.w + (save.invert ? 1 : -1) * dx / Math.min(W, 700) * 5.2)); } });
 const drop = e => { if (!drag) return; if (e.pointerType !== 'mouse') want = 0; if (e.type === 'pointerup' && (e.pointerType === 'mouse' || drag.m < 8)) tapWorld(at(e).x, at(e).y); drag = null; };
 V.addEventListener('pointerup', drop); V.addEventListener('pointercancel', drop);
 $('plays').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') want = 0; });
@@ -232,7 +239,7 @@ function tapWorld(x, y) { // tap a teammate or a blue ring to play it there
   let b = 80, k = -1; rep.options.forEach((o, i) => { const p = o.mate ? pos(rep, rep.mates.find(m => m.id === o.mate), t) : o.to, v = new THREE.Vector3(p.x, o.mate ? 3.5 : 0, p.y).project(cam); if (v.z > 1) return; const d = Math.hypot((v.x + 1) / 2 * W - x, (1 - v.y) / 2 * H - y); if (d < b) { b = d; k = i; } }); if (k >= 0) choose(k);
 }
 const held = {};
-addEventListener('keydown', e => { if (mode !== 'live') return; const k = e.key.toLowerCase(); if (k >= '1' && k <= '4') choose(k - 1); if (k === 'a' || k === 'arrowleft') { held.l = 1; want = -2.1; } if (k === 'd' || k === 'arrowright') { held.r = 1; want = 2.1; } });
+addEventListener('keydown', e => { if (mode !== 'live') return; const k = e.key.toLowerCase(); if (k === 'p' || k === 'escape') return paused ? resume() : pause(); if (paused) return; if (k >= '1' && k <= '4') choose(k - 1); if (k === 'a' || k === 'arrowleft') { held.l = 1; want = -2.1; } if (k === 'd' || k === 'arrowright') { held.r = 1; want = 2.1; } });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (['a', 'd', 'arrowleft', 'arrowright'].includes(k)) want = 0; });
 $('plays').onclick = e => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i); };
 const go = () => { waiting = false; $('ready').hidden = true; cue(touch ? 'Swipe to look' : 'Look around', 900); };
@@ -251,15 +258,26 @@ $('full').onclick = async () => {
 };
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => { $('full').textContent = isFull() ? 'Exit full screen' : 'Full screen'; shape(); });
 $('start').onclick = () => { if (save.full && !isFull()) goFull(); wake(); demo = false; n = 0; tally = []; recent = []; deck = []; nextRep(); };
+// The play freezes where it is; the clock only moves in live(), so nothing jumps on Resume.
+function pause() {
+  if (mode !== 'live' || paused) return; paused = true; drag = null; want = 0; $('later').hidden = waiting; $('snd').checked = save.sound; levels(); orient();
+  $('menu').hidden = false; $('menu').scrollTop = 0; $('resume').focus({ preventScroll: true });
+}
+function resume() { paused = false; $('menu').hidden = true; wake(); }
+$('pause').onclick = pause; $('resume').onclick = resume;
+document.addEventListener('visibilitychange', () => { if (document.hidden && !waiting) pause(); });
+$('orient').onchange = e => setSideways(e.target.value === 'side'); $('snd').onchange = e => { save.sound = e.target.checked; keep(); };
+// Same clip, same side, back to the Ready card. The answer has been seen, so finish() leaves the score alone.
+$('retry').onclick = () => { retry = true; rep = Sim.build(Sim.clips.find(c => c.id === rep.clip), save.level, rep.flip); deal(); };
 $('next').onclick = () => n >= REPS ? done() : nextRep(); $('quit').onclick = () => tally.length ? done() : home(); $('more').onclick = home;
 $('again').onclick = () => { rt = 0; playing = true; }; $('scrub').oninput = e => { playing = false; rt = e.target.value / 1000 * (rep.T + Sim.READY + 0.4); board(); };
 document.querySelectorAll('.lv').forEach(b => b.onclick = () => setLevel(save.level + +b.dataset.d)); $('auto').onchange = e => { save.auto = e.target.checked; recent = []; keep(); };
-$('side').checked = save.sideways; $('sidebox').hidden = !touch; $('side').onchange = e => { save.sideways = e.target.checked; keep(); shape(); };
-$('posn').onchange = e => { save.posn = e.target.value; keep(); }; $('mute').onclick = () => { save.sound = !save.sound; keep(); $('mute').textContent = save.sound ? 'Sound on' : 'Sound off'; };
+orient(); $('sidebox').hidden = !touch; $('side').onchange = e => setSideways(e.target.checked);
+$('posn').onchange = e => { save.posn = e.target.value; keep(); };
 
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-  if (mode === 'live') { live(dt); gl.render(scene, cam); }
+  if (mode === 'live') { if (!paused) live(dt); else look(pos(rep, rep.me, t), base + yaw, tilt); gl.render(scene, cam); }
   else if (mode === 'home') { place(1.5); const p = pos(rep, rep.me, 1.5), q = Sim.puck(rep, 1.5); puckMesh.position.set(q.x, 0.12, q.y); stick.visible = false; rings.forEach(r => r.visible = false); look(p, ang(p, q) + (still ? 0 : Math.sin(now / 3500) * 0.3), -0.36 * cam.fov * Math.PI / 180); gl.render(scene, cam); }
   else if (mode === 'review') { if (playing) { rt += dt; if (rt > rep.T + Sim.READY + 0.4) playing = false; } board(); }
   requestAnimationFrame(frame);
